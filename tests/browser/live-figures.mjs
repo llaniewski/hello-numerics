@@ -5,8 +5,8 @@
 // For the given pages (default: demos/live-spring.html):
 //  - waits until R has run every scope,
 //  - drags each figure's first handle in small steps, like a hand would
-//    (figures without handles, like the mesh board, get a shape drawn on
-//    them instead), then moves every slider,
+//    (a drawing board, like the mesh figure's, gets a shape drawn on it
+//    instead; figures with neither are only checked), then moves every slider,
 //  - checks after each change that every scope shows exactly the code R ran,
 //    that equations show the values R formatted, and that changed values are
 //    highlighted,
@@ -126,6 +126,11 @@ try {
       await fig.scrollIntoViewIfNeeded();
       const before = await stats();
       const handle = fig.locator(".hn-pickers circle").first();
+      const board = fig.locator(".hn-draw-area");
+      if (!(await handle.count()) && !(await board.count())) {
+        console.log(`  #${id}: nothing to drag (a view)`);
+        continue;
+      }
       if (await handle.count()) {
         const box = await handle.boundingBox();
         const x0 = box.x + box.width / 2, y0 = box.y + box.height / 2;
@@ -135,7 +140,7 @@ try {
         await tab.mouse.up();
       } else {
         // A drawing board: draw a wobbly closed loop
-        const box = await fig.locator(".hn-draw-area").boundingBox();
+        const box = await board.boundingBox();
         const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
         const at = (a) => [cx + box.width * 0.3 * Math.cos(a) * (1 + 0.15 * Math.sin(5 * a)), cy + box.height * 0.3 * Math.sin(a)];
         await tab.mouse.move(...at(0));

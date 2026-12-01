@@ -19,7 +19,7 @@ In the online version you can draw your own shape on the board, and R meshes it 
 :::
 :::
 
-:::: {.live #meshing}
+::::: {.live #meshing}
 We use the `RTriangle` package, the R version of Jonathan Shewchuk's *Triangle*, a classic mesh generator. Two settings control the triangles it makes:
 
 ```r
@@ -32,7 +32,7 @@ min_angle <- 25    # smallest angle [°]
 
 The shape is given by its corners, in order. Triangle takes a *planar straight line graph*: points, and the segments between them that the mesh must follow. Here the segments are the sides of the shape, from each corner to the next, and from the last one back to the first.
 
-::: {.live figure="mesh"}
+:::: {.live #mesh-drawn figure="mesh"}
 ```r
 x <- c(1, 4, 6.5, 8.5, 9, 7.5, 5.5, 4.5, 2.5, 1.5)
 y <- c(1, 0.8, 1.5, 1, 3.5, 5, 4, 5.2, 4.8, 3)
@@ -56,7 +56,6 @@ $$
 $$
 \texttt{triangles} = \mat{ {{head(triangles, 4)}} \\ \vdots & \vdots & \vdots }
 $$
-:::
 
 ## Nodes and elements {#sec-mesh-arrays}
 
@@ -69,7 +68,13 @@ This is all a finite element program needs. Just as with springs (@sec-assembly)
 
 ## Size and shape of the triangles {#sec-mesh-quality}
 
-Smaller triangles follow the solution more closely, but each node adds an unknown, so the system to solve grows. Halve `max_area`, and the number of triangles roughly doubles:
+Smaller triangles follow the solution more closely, but each node adds an unknown, so the system to solve grows. Halve `max_area`, and the number of triangles roughly doubles. Here is your mesh again, with the two settings below it:
+
+::: {.live #mesh-settings figure="mesh-view" pdf-states="max_area=0.5 | max_area=0.15"}
+$$
+{{nrow(nodes)}}\ \text{nodes}, \qquad {{nrow(triangles)}}\ \text{triangles}
+$$
+:::
 
 ::: {.live-slider input="max_area" min="0.05" max="3" step="0.05" color="pen2"}
 Largest triangle area [m²]
@@ -83,6 +88,7 @@ Smallest angle [°]
 
 With `min_angle` at 0, look at the narrow parts of your shape: the triangles there become thin slivers.
 ::::
+:::::
 
 ::: {.callout-caution icon="false"}
 ## Exercises

@@ -195,3 +195,4 @@ The old MkDocs version is kept on the `legacy` branch (pushed to origin). This w
 | 2026-11-22 | Phase 5 | GitHub Actions workflow (tests, site + PDF, browser check, artifacts; Pages deployment commented out). Not run on GitHub yet. |
 | 2026-11-22 | 5.2 | `rewrite` pushed; the workflow passed on its first GitHub run (about 4 min). |
 | 2026-12-01 | Content | `fem/mesh.qmd`: draw a shape, RTriangle meshes it (figure `mesh`; vector inputs in live code and in the PDF filter; sliders for `max_area`, `min_angle`). Browser check draws on figures without handles and runs native R with the renv library. |
+| 2026-12-01 | Content | Mesh helpers moved to `lib/js/kit/mesh.js`; figure `mesh-view` repeats the mesh above the sliders (nested inside the drawing figure's scope); status line placed before a scope's first heading or nested scope. |

@@ -152,8 +152,15 @@ function Div(div)
   if div.attributes["figure"] then
     blocks:insert(pandoc.Div({}, pandoc.Attr(id .. "-figure", { "hn-live-figure" })))
   end
-  blocks:extend(convert(div.content))
-  blocks:insert(pandoc.Div({}, pandoc.Attr("", { "hn-live-status" })))
+  -- The status line (loading, errors) goes under the scope's own code and
+  -- equations: before its first heading or nested scope, else at the end.
+  local content = convert(div.content)
+  local at = #content + 1
+  for i, b in ipairs(content) do
+    if b.t == "Header" or (b.t == "Div" and has_class(b, "hn-live")) then at = i; break end
+  end
+  content:insert(at, pandoc.Div({}, pandoc.Attr("", { "hn-live-status" })))
+  blocks:extend(content)
   blocks:insert(pandoc.Div({}, pandoc.Attr("", { "hn-live-end" })))
   return blocks
 end
