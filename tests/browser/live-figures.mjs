@@ -4,13 +4,16 @@
 //
 // For the given pages (default: demos/live-spring.html):
 //  - waits until R has run every scope,
-//  - drags each figure's first handle in small steps, like a hand would,
-//    then moves every slider,
+//  - drags each figure's first handle in small steps, like a hand would
+//    (figures without handles, like the mesh board, get a shape drawn on
+//    them instead), then moves every slider,
 //  - checks after each change that every scope shows exactly the code R ran,
 //    that equations show the values R formatted, and that changed values are
 //    highlighted,
 //  - runs each figure's "Full code" in native R (Rscript) and checks that it
-//    gives the same outputs and equation values as the browser,
+//    gives the same outputs and equation values as the browser (with
+//    --vanilla, but with the project's renv library, for packages like
+//    RTriangle),
 //  - prints timings.
 // Screenshots go to $SHOTS (default: no screenshots).
 import http from "node:http";
@@ -22,6 +25,8 @@ import { chromium } from "playwright";
 
 const REPO = new URL("../../", import.meta.url).pathname;
 const ROOT = join(REPO, "_book");
+// The project's package library (renv), so --vanilla R finds the packages
+const R_LIBS = execFileSync("Rscript", ["-e", "cat(.libPaths(), sep = ':')"], { cwd: REPO, encoding: "utf8" });
 const pages = process.argv.slice(2).length ? process.argv.slice(2) : ["demos/live-spring.html"];
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css",
   ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".R": "text/plain", ".ico": "image/x-icon",
@@ -70,7 +75,7 @@ async function native(scope) {
       return `cat("slot", t(tex_entries(${expr}, ${digits})), sep = "\\t"); cat("\\n")`;
     }),
   ].join("\n"));
-  const lines = execFileSync("Rscript", ["--vanilla", file], { encoding: "utf8" }).trim().split("\n");
+  const lines = execFileSync("Rscript", ["--vanilla", file], { encoding: "utf8", env: { ...process.env, R_LIBS } }).trim().split("\n");
   const rows = lines.map((l) => l.split("\t"));
   return {
     outs: rows.filter((r) => r[0] === "out").map((r) => r.slice(1).map(Number)),
@@ -120,12 +125,24 @@ try {
       const fig = tab.locator(`#${id}-figure`);
       await fig.scrollIntoViewIfNeeded();
       const before = await stats();
-      const box = await fig.locator(".hn-pickers circle").first().boundingBox();
-      const x0 = box.x + box.width / 2, y0 = box.y + box.height / 2;
-      await tab.mouse.move(x0, y0);
-      await tab.mouse.down();
-      for (let i = 1; i <= 120; i++) { await tab.mouse.move(x0 - i, y0); await tab.waitForTimeout(16); }
-      await tab.mouse.up();
+      const handle = fig.locator(".hn-pickers circle").first();
+      if (await handle.count()) {
+        const box = await handle.boundingBox();
+        const x0 = box.x + box.width / 2, y0 = box.y + box.height / 2;
+        await tab.mouse.move(x0, y0);
+        await tab.mouse.down();
+        for (let i = 1; i <= 120; i++) { await tab.mouse.move(x0 - i, y0); await tab.waitForTimeout(16); }
+        await tab.mouse.up();
+      } else {
+        // A drawing board: draw a wobbly closed loop
+        const box = await fig.locator(".hn-draw-area").boundingBox();
+        const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+        const at = (a) => [cx + box.width * 0.3 * Math.cos(a) * (1 + 0.15 * Math.sin(5 * a)), cy + box.height * 0.3 * Math.sin(a)];
+        await tab.mouse.move(...at(0));
+        await tab.mouse.down();
+        for (let i = 1; i <= 100; i++) { await tab.mouse.move(...at(2 * Math.PI * i / 96)); await tab.waitForTimeout(8); }
+        await tab.mouse.up();
+      }
       await tab.evaluate(() => window.hnLive.idle());
       const after = await stats();
       const ms = after.runMs.slice(before.runMs.length);

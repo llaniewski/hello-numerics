@@ -1,0 +1,92 @@
+---
+title: "Meshes"
+engine: markdown
+---
+
+In [Springs](springs.qmd), the points were on a line and the elements were springs between them. A two-dimensional body, like a plate or a cross-section of a beam, is cut in the same spirit: into many small, simple pieces, the **elements**, which meet at the **nodes**. Together they form a **mesh**. The most common elements in 2D are triangles, because any polygon can be filled with them.
+
+::: {.content-visible when-format="html"}
+::: {.callout-tip}
+## Draw your own shape
+Press and draw on the board below, with the mouse or a finger. The shape closes itself: when the line crosses itself, the loop it just made is kept; when you lift the pen, the end is joined to the start. R then fills the shape with triangles. The corners of your shape appear in the code as `x` and `y`.
+:::
+:::
+
+::: {.content-visible unless-format="html"}
+::: {.callout-tip}
+## Interactive figure
+In the online version you can draw your own shape on the board, and R meshes it as you watch. The figure below links to it.
+:::
+:::
+
+:::: {.live #meshing}
+We use the `RTriangle` package, the R version of Jonathan Shewchuk's *Triangle*, a classic mesh generator. Two settings control the triangles it makes:
+
+```r
+library(RTriangle)
+max_area  <- 0.5   # largest triangle [m²]
+min_angle <- 25    # smallest angle [°]
+```
+
+## From a shape to a mesh {#sec-mesh-shape}
+
+The shape is given by its corners, in order. Triangle takes a *planar straight line graph*: points, and the segments between them that the mesh must follow. Here the segments are the sides of the shape, from each corner to the next, and from the last one back to the first.
+
+::: {.live figure="mesh"}
+```r
+x <- c(1, 4, 6.5, 8.5, 9, 7.5, 5.5, 4.5, 2.5, 1.5)
+y <- c(1, 0.8, 1.5, 1, 3.5, 5, 4, 5.2, 4.8, 3)
+n <- length(x)
+sides <- cbind(1:n, c(2:n, 1))   # corner i to i+1
+shape <- pslg(P = cbind(x, y), S = sides)
+mesh  <- triangulate(shape, a = max_area,
+                     q = min_angle)
+nodes     <- mesh$P   # x, y of each node
+triangles <- mesh$T   # 3 nodes per triangle
+```
+
+$$
+{{nrow(nodes)}}\ \text{nodes}, \qquad {{nrow(triangles)}}\ \text{triangles}
+$$
+
+$$
+\texttt{nodes} = \mat{ {{head(nodes, 4)|3}} \\ \vdots & \vdots }
+$$
+
+$$
+\texttt{triangles} = \mat{ {{head(triangles, 4)}} \\ \vdots & \vdots & \vdots }
+$$
+:::
+
+## Nodes and elements {#sec-mesh-arrays}
+
+A mesh is stored as two tables, and nothing more:
+
+- `nodes`: the coordinates of the points, one row per node. The corners of the shape are always nodes (the first ones), and Triangle adds more, inside and on the sides.
+- `triangles`: the **connectivity**, one row per element, with the numbers of its three nodes.
+
+This is all a finite element program needs. Just as with springs (@sec-assembly), each element has a small matrix, here $3 \times 3$ instead of $2 \times 2$, and it is added into the big matrix at the rows and columns of its nodes, which come from its row of `triangles`.
+
+## Size and shape of the triangles {#sec-mesh-quality}
+
+Smaller triangles follow the solution more closely, but each node adds an unknown, so the system to solve grows. Halve `max_area`, and the number of triangles roughly doubles:
+
+::: {.live-slider input="max_area" min="0.05" max="3" step="0.05" color="pen2"}
+Largest triangle area [m²]
+:::
+
+The shape of the triangles matters too. Long, thin triangles, with very small angles, give inaccurate results and badly conditioned matrices. `min_angle` asks Triangle to add nodes until no angle is smaller. It is guaranteed to work up to about 20°, and in practice up to about 33°:
+
+::: {.live-slider input="min_angle" min="0" max="33" step="1" color="pen2"}
+Smallest angle [°]
+:::
+
+With `min_angle` at 0, look at the narrow parts of your shape: the triangles there become thin slivers.
+::::
+
+::: {.callout-caution icon="false"}
+## Exercises
+1. Draw a long, thin shape. How does the number of triangles change with `min_angle`, and why?
+2. In the full code, compute the area of each triangle from `nodes` and `triangles`, and check that they add up to the area of the shape.
+3. Find the triangles that share a side with triangle 1, using only `triangles`.
+:::

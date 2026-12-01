@@ -133,3 +133,13 @@ code.hn-slider-value.hn-q-pen1 { color: var(--hn-pen1); }
 code.hn-slider-value.hn-q-pen2 { color: var(--hn-pen2); }
 code.hn-slider-value.hn-q-pen3 { color: var(--hn-pen3); }
 .hn-figure .hn-knot { fill: var(--hn-pen2); stroke-width: 2px; }
+
+/* Mesh figure (lib/js/figures/mesh.js): a drawing board */
+.hn-figure .hn-board rect { fill: none; stroke: var(--hn-pen0); stroke-width: 1px; stroke-dasharray: 4 5; opacity: 0.45; }
+.hn-figure .hn-mesh { stroke-width: 2px; }
+.hn-figure .hn-mesh-fill { fill: var(--hn-pen2); fill-opacity: 0.12; stroke: none; }
+.hn-figure .hn-outline { stroke-width: 3.5px; }
+.hn-figure .hn-node { fill: var(--hn-pen0); stroke: none; opacity: 0.7; }
+.hn-figure .hn-stroke { stroke-width: 3px; stroke-linecap: round; stroke-linejoin: round; opacity: 0.75; }
+.hn-figure .hn-draw-area { fill: transparent; cursor: crosshair; touch-action: none; }
+.hn-figure .hn-board-hint { fill: var(--hn-pen0); opacity: 0.6; font-size: 15px; pointer-events: none; }

@@ -194,3 +194,4 @@ The old MkDocs version is kept on the `legacy` branch (pushed to origin). This w
 | 2026-11-22 | Phase 4 | PDF build: native R evaluation of live scopes in the filter, Playwright figure snapshots, `pdf-states`, slider notes, links to interactive versions; `scripts/build.sh`; site links the PDF. |
 | 2026-11-22 | Phase 5 | GitHub Actions workflow (tests, site + PDF, browser check, artifacts; Pages deployment commented out). Not run on GitHub yet. |
 | 2026-11-22 | 5.2 | `rewrite` pushed; the workflow passed on its first GitHub run (about 4 min). |
+| 2026-12-01 | Content | `fem/mesh.qmd`: draw a shape, RTriangle meshes it (figure `mesh`; vector inputs in live code and in the PDF filter; sliders for `max_area`, `min_angle`). Browser check draws on figures without handles and runs native R with the renv library. |

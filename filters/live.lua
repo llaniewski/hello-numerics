@@ -196,10 +196,20 @@ local function literal_patterns(name)
   return { "(" .. n .. "%s*<%-%s*)(%-?[%d%.]+)", "(" .. n .. "%s*=%s*)(%-?[%d%.]+)" }
 end
 
+-- The value of `name <- 1.5` (a number) or `name <- c(1, 2.5)` (a list of numbers)
 local function find_literal(text, name)
   for _, p in ipairs(literal_patterns(name)) do
     local _, value = text:match(p)
     if value then return tonumber(value) end
+  end
+  local n = "%f[%w_.]" .. pattern_escape(name)
+  for _, assign in ipairs({ "<%-", "=" }) do
+    local inside = text:match(n .. "%s*" .. assign .. "%s*c%(([%-%d%.eE,%s]*)%)")
+    if inside then
+      local out = {}
+      for v in inside:gmatch("[^,%s]+") do table.insert(out, tonumber(v)) end
+      return out
+    end
   end
   return nil
 end
