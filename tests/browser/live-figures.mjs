@@ -57,6 +57,11 @@ const snapshot = (tab) => tab.evaluate(() => window.hnLive.scopes.map((s) => ({
   shown: s.codeEls.map((c) => c.textContent).join("\n"),
   eqText: s.equationEls.flatMap((e) => [...e.querySelectorAll(".katex-mathml annotation")].map((a) => a.textContent)),
   changed: [...s.codeEls, ...s.equationEls].reduce((n, e) => n + e.querySelectorAll(".hn-changed").length, 0),
+  plot: s.figure?.module.plot ? {
+    pages: s.el.hnLive?.state?.plot?.pages ?? [],
+    drawn: !!s.figureEl?.querySelector("g.hn-rplot-content"),
+    size: [Number(s.el.dataset.width ?? 6), Number(s.el.dataset.height ?? 4)],
+  } : null,
   error: s.status?.classList.contains("hn-live-error") ? s.status.textContent : "",
 })));
 
@@ -65,8 +70,15 @@ async function native(scope) {
   const outs = scope.live.outputs ?? [];
   const slots = Object.keys(scope.live.slots ?? {});
   const file = join(work, `${scope.id}.R`);
+  // a plot scope: the full code runs with the same device as in the browser
+  const run = scope.plot ? [
+    `source(${JSON.stringify(join(REPO, "lib/R/plot.R"))})`,
+    `.hn_p <- .hn_plot(${JSON.stringify(scope.live.fullCode)}, globalenv(), ${scope.plot.size.join(", ")})`,
+    `for (.hn_s in .hn_p$pages) cat("plot", ${JSON.stringify(SHAPES.join(" "))} |> strsplit(" ") |> unlist() |> ` +
+      `vapply(function(t) lengths(regmatches(.hn_s, gregexpr(paste0("<", t, "[ >]"), .hn_s))), 0), sep = "\t", fill = TRUE)`,
+  ] : [scope.live.fullCode];
   await writeFile(file, [
-    scope.live.fullCode,
+    ...run,
     `source(${JSON.stringify(join(REPO, "lib/R/tex.R"))})`,
     ...outs.map((o) => `cat("out", format(as.numeric(${o}), digits = 15), sep = "\\t"); cat("\\n")`),
     ...slots.map((k) => {
@@ -79,20 +91,34 @@ async function native(scope) {
   const rows = lines.map((l) => l.split("\t"));
   return {
     outs: rows.filter((r) => r[0] === "out").map((r) => r.slice(1).map(Number)),
+    plots: rows.filter((r) => r[0] === "plot").map((r) => r.slice(1).map(Number).join(" ")),
     slots: rows.filter((r) => r[0] === "slot").map((r) => r.slice(1)),
   };
 }
 
+// Drawing elements of an SVG plot, counted by tag (text is left out: label
+// thinning depends on font measurements, which differ a little between
+// webR and native R)
+const SHAPES = ["line", "polyline", "polygon", "path", "rect", "circle"];
+const shapeCounts = (svg) => SHAPES.map((t) => (svg.match(new RegExp(`<${t}[ >]`, "g")) ?? []).length).join(" ");
+const lastPlots = new Map();
+
 async function verify(tab, label, { expectChanged = [] } = {}) {
   console.log(`  after ${label}:`);
   for (const s of await snapshot(tab)) {
+    if (s.plot) {
+      check(s.plot.pages.length > 0 && s.plot.drawn, `#${s.id} plot drawn (${s.plot.pages.length} page(s))`);
+      const now = s.plot.pages.join("");
+      if (expectChanged.includes(s.id)) check(now !== lastPlots.get(s.id), `#${s.id} plot changed`);
+      lastPlots.set(s.id, now);
+    }
     if (!s.live) { check(false, `#${s.id} has a result`); continue; }
     check(!s.error, `#${s.id} no errors${s.error ? ": " + s.error : ""}`);
     check(s.shown === s.live.code, `#${s.id} shown code == code R ran`);
     const entries = Object.values(s.live.slots).flatMap((v) => v.entries);
     check(entries.every((e) => s.eqText.some((t) => t.includes(e))), `#${s.id} equations show R's values (${entries.join(", ")})`);
-    if (expectChanged.includes(s.id)) check(s.changed > 0, `#${s.id} ${s.changed} changed value(s) highlighted`);
-    if (s.live.outputs.length || entries.length) {
+    if (expectChanged.includes(s.id) && !s.plot) check(s.changed > 0, `#${s.id} ${s.changed} changed value(s) highlighted`);
+    if (s.live.outputs.length || entries.length || s.plot) {
       const r = await native(s);
       const outsOk = s.live.outputs.every((o, i) => {
         const b = [s.live.state[o]].flat(), n = r.outs[i];
@@ -100,6 +126,18 @@ async function verify(tab, label, { expectChanged = [] } = {}) {
       });
       const slotsOk = Object.values(s.live.slots).every((v, i) => JSON.stringify(v.entries) === JSON.stringify(r.slots[i]));
       check(outsOk && slotsOk, `#${s.id} full code run in native R gives the same values`);
+      if (s.plot) {
+        const browser = s.plot.pages.map(shapeCounts);
+        // equal, except up to 2 more or fewer <line>s: axis ticks can come and
+        // go when the data's range differs by rounding (webR's and native R's
+        // maths libraries differ in the last bits)
+        const same = browser.length === r.plots.length && browser.every((b, i) => {
+          const [x, y] = [b, r.plots[i]].map((c) => c.split(" ").map(Number));
+          return Math.abs(x[0] - y[0]) <= 2 && x.slice(1).every((v, j) => v === y[j + 1]);
+        });
+        check(same,
+          `#${s.id} native R draws the same plot (shapes by tag: ${browser.join(" | ")}${JSON.stringify(browser) === JSON.stringify(r.plots) ? "" : "; native: " + r.plots.join(" | ")})`);
+      }
     }
   }
 }

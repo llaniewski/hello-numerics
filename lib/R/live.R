@@ -11,20 +11,31 @@
 
 # ids, parents, codes: one entry per scope to run, parents before children
 #   (parent "" = top level).
+# plots: per scope, "" or "width,height" [inches]: a plot scope runs with an
+#   SVG device open (lib/R/plot.R); its pages are read back with kind "plot".
 # read_*: values to read back afterwards, one entry per value:
-#   read_scope: scope id; read_kind: "out" (numbers) or "slot" (LaTeX entries);
+#   read_scope: scope id; read_kind: "out" (numbers), "slot" (LaTeX entries)
+#   or "plot" (the scope's plot: 10 coordinates, then one SVG per page);
 #   read_expr: R expression; read_digits: significant digits for slots (NA or -1: default).
 # Returns list(errors = one message per scope ("" if fine),
 #              reads  = one character vector per read,
 #              read_errors = one message per read).
-.hn_run <- function(ids, parents, codes, read_scope, read_kind, read_expr, read_digits) {
+.hn_plots <- new.env()
+
+.hn_run <- function(ids, parents, codes, read_scope, read_kind, read_expr, read_digits,
+                    plots = character(length(ids))) {
   errors <- character(length(ids))
   for (i in seq_along(ids)) {
     parent <- if (nzchar(parents[i])) .hn_envs[[parents[i]]] else globalenv()
     env <- new.env(parent = parent)
     assign(ids[i], env, envir = .hn_envs)
     errors[i] <- tryCatch({
-      eval(parse(text = codes[i], keep.source = FALSE), env)
+      if (nzchar(plots[i])) {
+        size <- as.numeric(strsplit(plots[i], ",")[[1]])
+        assign(ids[i], .hn_plot(codes[i], env, size[1], size[2]), envir = .hn_plots)
+      } else {
+        eval(parse(text = codes[i], keep.source = FALSE), env)
+      }
       ""
     }, error = function(e) conditionMessage(e))
   }
@@ -33,7 +44,10 @@
     env <- .hn_envs[[read_scope[j]]]
     tryCatch({
       value <- eval(parse(text = read_expr[j], keep.source = FALSE), env)
-      if (read_kind[j] == "out") {
+      if (read_kind[j] == "plot") {
+        p <- .hn_plots[[read_scope[j]]]
+        if (is.null(p)) character(0) else c(format(p$coords, digits = 15, trim = TRUE), p$pages)
+      } else if (read_kind[j] == "out") {
         format(as.numeric(value), digits = 15, scientific = FALSE, trim = TRUE)
       } else {
         digits <- if (is.na(read_digits[j]) || read_digits[j] < 0) NULL else read_digits[j]

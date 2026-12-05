@@ -38,6 +38,7 @@ book:
     - part: "Development demos"
       chapters:
         - demos/live-spring.qmd
+        - demos/live-plot.qmd
 
 filters:
   - filters/macros.lua

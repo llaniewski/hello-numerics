@@ -10,4 +10,5 @@ Imports:
     glue,
     Matrix,
     RTriangle,
+    svglite,
     testthat

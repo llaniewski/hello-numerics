@@ -143,3 +143,8 @@ code.hn-slider-value.hn-q-pen3 { color: var(--hn-pen3); }
 .hn-figure .hn-stroke { stroke-width: 3px; stroke-linecap: round; stroke-linejoin: round; opacity: 0.75; }
 .hn-figure .hn-draw-area { fill: transparent; cursor: crosshair; touch-action: none; }
 .hn-figure .hn-board-hint { fill: var(--hn-pen0); opacity: 0.6; font-size: 15px; pointer-events: none; }
+
+/* R plots in pen style (lib/js/kit/rplot.js, figure rplot) */
+.hn-rplot text { font-family: "Patrick Hand", "Comic Neue", "Segoe Print", cursive; fill: var(--hn-pen0); }
+.hn-figure.hn-rplot { overflow: visible; }
+.hn-rplot-pages > svg + svg { margin-top: 0.5rem; }

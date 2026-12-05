@@ -1,0 +1,114 @@
+---
+title: "Demo: R plots"
+engine: markdown
+---
+
+Ordinary R plotting code (`plot()`, `lines()`, `points()`, `legend()`, `hist()`, …) runs in your browser, and the plot is drawn in the book's pencil style. The code under each plot is **exactly the code that ran**; pasted into R (**Full code**), it makes the same plot in R's usual style.
+
+The first plot takes a few seconds: R's SVG device (the `svglite` package) is installed in the browser the first time a page needs it.
+
+## A curve and a slider {#sec-plot-slider}
+
+:::: {.live #waves}
+```r
+w <- 1.5     # frequency
+```
+
+::: {.live .plot #plot-waves}
+```r
+x <- seq(0, 4 * pi, length.out = 300)
+plot(x, sin(w * x), type = "l", col = 2,
+     ylim = c(-1.3, 1.3), xlab = "x", ylab = "")
+lines(x, cos(x), col = 3)
+legend("bottomleft", c("sin(w x)", "cos(x)"),
+       col = 2:3, lty = 1, bty = "n")
+```
+:::
+
+::: {.live-slider input="w" min="0.2" max="4" step="0.05" color="pen1"}
+Frequency $w$
+:::
+::::
+
+The axes are drawn by hand: a line with an arrow, through 0 when 0 is inside the range of the other axis.
+
+## Pen colours {#sec-plot-colors}
+
+`col = 1` to `4` are the book's four pens (ink, red, teal, blue), so plots follow the light and dark themes. Other colours, like `"orange"`, are drawn as they are; greys become lighter ink. Filled areas get a light tint, points stay solid.
+
+::: {.live .plot #plot-colors}
+```r
+set.seed(3)
+x <- 1:12
+plot(x, x + rnorm(12), pch = 19, col = 2, ylim = c(0, 16),
+     xlab = "month", ylab = "value")
+points(x, 0.5 * x + 4 + rnorm(12), pch = 1, col = 4)
+abline(lm(x + rnorm(12) ~ x), col = 3, lwd = 2)
+rect(2.5, 12, 5.5, 15, col = 4, border = 4)
+text(4, 13.5, "a box", col = 1)
+```
+:::
+
+## Log axes {#sec-plot-log}
+
+On log axes, ticks are at 1, 2, 3, … 9, 10, 20, 30, …; the labels are thinned to what fits: all of them, then 1, 2, 3, 5, then 1, 2, 5, then the powers of ten only. Here, the error of the forward difference $\frac{\sin(1+h) - \sin(1)}{h}$ as an estimate of $\cos(1)$: it shrinks with $h$, until rounding errors take over.
+
+::: {.live .plot #plot-log}
+```r
+h   <- 10^seq(-15, 0, by = 0.25)
+err <- abs((sin(1 + h) - sin(1)) / h - cos(1))
+plot(h, err, log = "xy", type = "b", pch = 19, col = 2,
+     xlab = "h", ylab = "error")
+```
+:::
+
+::: {.live .plot #plot-log-small height="3.5"}
+```r
+n <- 1:100
+plot(n, 1 / n, log = "xy", type = "l", col = 4,
+     xlab = "n", ylab = "1/n")
+lines(n, 1 / n^2, col = 3)
+```
+:::
+
+## Dragging points on a plot {#sec-plot-drag}
+
+With `drag="px:py"` on the scope, every point of the vectors `px` and `py` gets a handle. Dragging it changes the numbers in the code, in data units, and R draws the plot again. Here a parabola is fitted to five measurements by least squares:
+
+::: {.live .plot #plot-fit drag="px:py"}
+```r
+px <- c(1, 2.5, 4, 6, 8.5)
+py <- c(2, 4.2, 4.8, 4.1, 1.5)
+fit <- lm(py ~ px + I(px^2))
+xs <- seq(0, 10, length.out = 200)
+plot(px, py, pch = 19, col = 2, xlim = c(0, 10), ylim = c(0, 8),
+     xlab = "x", ylab = "y")
+lines(xs, predict(fit, data.frame(px = xs)), col = 3)
+```
+
+$$
+y \approx {{coef(fit)[1]|3}} + {{coef(fit)[2]|3}}\,x + {{coef(fit)[3]|3}}\,x^2
+$$
+:::
+
+`xlim` and `ylim` are fixed, so the axes stay still while you drag. A single point is `drag="x0:y0"`; `drag="a:0"` moves `a` along the horizontal axis only.
+
+## How this page is written {#sec-plot-howto}
+
+A plot is a live scope with the class `.plot`. Its own code runs with R's graphics device open; everything it plots is shown above the code:
+
+`````markdown
+::: {.live .plot width="6" height="4" drag="px:py"}
+```r
+px <- c(1, 2.5, 4)
+py <- c(2, 4.2, 4.8)
+plot(px, py, ...)
+```
+:::
+`````
+
+- `width`, `height`: the size of R's device in inches (default 6 × 4). They set the proportions and the size of the text, not the size on the page.
+- `drag`: pairs `x:y` of inputs (numbers or vectors in the code) to drag on the plot.
+- Sliders and outer scopes work as everywhere else; changing an input reruns the plot.
+- Several `plot()` calls show several plots, one under the other.
+- Your own axes: `plot(..., axes = FALSE)`, then `axis()` (hand-drawn), or `axis(1, line = 0)` for R's usual axis.

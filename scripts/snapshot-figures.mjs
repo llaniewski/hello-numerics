@@ -21,6 +21,7 @@ const root = input.root;
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png" };
 
 const PAGE = `<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Patrick+Hand&display=swap">
 <link rel="stylesheet" href="/assets/css/pencil.css">
 <style>
   html, body { margin: 0; background: transparent; font-family: Roboto, "Helvetica Neue", Arial, sans-serif; }
@@ -49,6 +50,7 @@ try {
     await page.evaluate(async ({ figure, state, opts }) => {
       const { d3 } = await import("/lib/js/kit/index.js");
       const module = await import(`/lib/js/figures/${figure}.js`);
+      await document.fonts.load('16px "Patrick Hand"').catch(() => {});
       const svg = d3.select("#fig").append("svg");
       module.draw(svg, state, opts);
       await document.fonts.ready;

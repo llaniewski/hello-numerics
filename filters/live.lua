@@ -28,6 +28,9 @@
 -- - `figure`: a module in lib/js/figures/ (its inputs, outputs and colors can
 --   be overridden with the attributes `inputs`, `outputs`, `colors="x1:pen1"`;
 --   other attributes are passed to the module as settings).
+-- - `.live .plot` (figure "rplot"): the scope's own code runs with an R
+--   graphics device open, and its plots are shown in pen style (width,
+--   height in inches; drag="x0:y0" for points the reader can drag).
 -- - Every ```r / {.r} block in a scope belongs to it and runs, in page order.
 --   Write ```r (not ```{r}), so knitr doesn't run it. Add `.static` to a
 --   block to keep it out (shown, never run).
@@ -127,8 +130,14 @@ local function is_scope(div)
   return div.t == "Div" and (div.classes:includes("live") or div.classes:includes("live-figure"))
 end
 
+-- `.live .plot`: a plot scope, drawn by the rplot figure (an R plot in pen style)
+local function plot_scope(div)
+  if div.classes:includes("plot") and not div.attributes["figure"] then div.attributes["figure"] = "rplot" end
+end
+
 function Div(div)
   local scope = is_scope(div)
+  if scope then plot_scope(div) end
   local is_slider = div.classes:includes("live-slider")
   if not scope and not is_slider then return nil end
   if not quarto.doc.is_format("html") then return nil end   -- handled in Pandoc() below
@@ -283,6 +292,7 @@ static_page = function(doc)
         local meta = pandoc.json.decode(quarto.base64.decode(marker), false)
         if meta.bookItemFile then file = meta.bookItemFile; post = 0 end
       elseif is_scope(b) then
+        plot_scope(b)
         local s = { div = b, parent = parent, codes = {}, hidden = {}, eqs = {}, file = file }
         table.insert(scopes, s)
         collect(b.content, s)
@@ -357,11 +367,17 @@ static_page = function(doc)
   -- 3. Native R: one call for the whole page
   local calls = {}
   for _, t in ipairs(tasks) do
-    table.insert(calls, string.format("  hn_static(%s, %s, %s)",
-      r_vec(t.codes), r_vec(t.scope.outputs or {}), r_vec(t.scope.eqs)))
+    local plot = "NULL"
+    if t.scope.figure == "rplot" then
+      local a = t.scope.div.attributes
+      plot = string.format("c(%s, %s)", tonumber(a.width or 6), tonumber(a.height or 4))
+    end
+    table.insert(calls, string.format("  hn_static(%s, %s, %s, plot = %s)",
+      r_vec(t.codes), r_vec(t.scope.outputs or {}), r_vec(t.scope.eqs), plot))
   end
   local script = table.concat({
     "source(" .. r_string(ROOT .. "/lib/R/tex.R") .. ")",
+    "source(" .. r_string(ROOT .. "/lib/R/plot.R") .. ")",
     "source(" .. r_string(ROOT .. "/lib/R/static.R") .. ")",
     "res <- list(\n" .. table.concat(calls, ",\n") .. "\n)",
     "cat(jsonlite::toJSON(res, digits = NA))",
@@ -382,6 +398,7 @@ static_page = function(doc)
         local v = r.outputs[j]
         state[name] = (#v == 1) and v[1] or v
       end
+      if r.plot and r.plot.pages then state.plot = { coords = r.plot.coords, pages = r.plot.pages } end
       local data = {}
       for name, value in pairs(s.div.attributes) do data[camel(name)] = value end
       local stem = pandoc.path.split_extension(s.file):gsub("[/\\]", "-")

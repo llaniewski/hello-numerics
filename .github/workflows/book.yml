@@ -61,7 +61,7 @@ jobs:
         run: scripts/build.sh
 
       - name: Browser check of the live figures
-        run: node tests/browser/live-figures.mjs fem/springs.html demos/live-spring.html
+        run: node tests/browser/live-figures.mjs fem/springs.html fem/mesh.html demos/live-spring.html demos/live-plot.html
 
       # --- Results
       - uses: actions/upload-artifact@v7

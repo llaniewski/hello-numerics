@@ -161,6 +161,18 @@ The old MkDocs version is kept on the `legacy` branch (pushed to origin). This w
 - [x] **5.3 Deployment**: the GitHub Pages job is written and commented out, with the Netlify note (`_headers` for cross-origin isolation vs. `coi-serviceworker`). The site has no hard-coded domain beyond `site-url`.
 - [x] **5.4 Smoke test**: the browser check (`tests/browser/live-figures.mjs`) runs in CI.
 
+## Phase 5b: R plots in pen style (`demos/live-plot.qmd`)
+
+Plain R plotting code in a live scope, drawn in the pencil style. R draws, JavaScript only restyles. Decided with the author: handwritten text, `col = 1..4` = the pens, hand-drawn axes with log ticks 1 2 3 … 10 20 30 …, dragging points on plots; no ggplot2, no Python for now.
+
+- [x] **5b.0 Spike**: `svglite` 2.2.2 is on repo.r-wasm.org for R 4.6. In webR: install about 2 s, load about 1.5 s, first plot about 1 s (fonts), then about 14 ms per plot. Added to `DESCRIPTION`/`renv.lock` (same version; `systemfonts` is 1.3.5 natively vs 1.3.2 in webR).
+- [x] **5b.1 R side** `lib/R/plot.R` (webR and native R): `.hn_plot(code, env, width, height)` runs a scope's code with `svglite::svgstring()` open and returns the SVG pages and the plot's coordinates. Pen palette (placeholder colours `#000001`..`#000004`), hand-drawn `axis()` (arrow line through 0 if in range; log ticks with labels thinned to fit; plotmath powers of ten), `box()` off, `title()` puts `xlab`/`ylab` at the arrow tips. Installed in the graphics namespace; active only while a plot scope runs. `.hn_run` gets a `plots` argument and a read kind `"plot"`.
+- [x] **5b.2 Pen styling** `lib/js/kit/rplot.js`: `penPlot()` (pens as CSS variables, greys as translucent ink, tints for filled areas, thicker lines under the pencil filter, crisp text in Patrick Hand, unique clip ids) and `plotFrame()` (data ↔ SVG, also log axes; rounding of dragged values).
+- [x] **5b.3 Filter and page**: `.live .plot` → figure `rplot` (`width`, `height` in inches; `drag="px:py"` pairs of inputs, vectors give one handle per entry). svglite is installed for plot scopes only and left out of "Full code".
+- [x] **5b.4 PDF**: `hn_static(..., plot = c(w, h))`; the snapshot script loads the handwritten font.
+- [x] **5b.5 Demo** `demos/live-plot.qmd`: slider in an outer scope, pen colours, log axes, dragging measurements under a least-squares fit, "how this page is written".
+- [x] **5b.6 Tests**: `tests/testthat/test-plot.R`; the browser check verifies plot scopes (drawn, changed after drag/slider, same shapes as the full code in native R, tick lines ±2). CI checks all four live pages.
+
 ## Phase 6: Later (not part of this migration)
 
 - [ ] Write the content chapters (math → iterative methods → FDM → FEM → FVM → LBM).
@@ -196,3 +208,4 @@ The old MkDocs version is kept on the `legacy` branch (pushed to origin). This w
 | 2026-11-22 | 5.2 | `rewrite` pushed; the workflow passed on its first GitHub run (about 4 min). |
 | 2026-12-01 | Content | `fem/mesh.qmd`: draw a shape, RTriangle meshes it (figure `mesh`; vector inputs in live code and in the PDF filter; sliders for `max_area`, `min_angle`). Browser check draws on figures without handles and runs native R with the renv library. |
 | 2026-12-01 | Content | Mesh helpers moved to `lib/js/kit/mesh.js`; figure `mesh-view` repeats the mesh above the sliders (nested inside the drawing figure's scope); status line placed before a scope's first heading or nested scope. |
+| 2026-12-06 | 5b | R plots in pen style: `lib/R/plot.R` (svglite device, pen palette, hand-drawn axes, log ticks, titles at arrow tips), `lib/js/kit/rplot.js`, figure `rplot` (`.live .plot`, dragging with `drag=`), PDF snapshots, demo page, R and browser tests. |
