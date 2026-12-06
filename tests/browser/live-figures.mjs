@@ -20,7 +20,7 @@ import http from "node:http";
 import { execFileSync } from "node:child_process";
 import { readFile, writeFile, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { extname, join, normalize } from "node:path";
+import { dirname, extname, join, normalize } from "node:path";
 import { chromium } from "playwright";
 
 const REPO = new URL("../../", import.meta.url).pathname;
@@ -63,6 +63,7 @@ const snapshot = (tab) => tab.evaluate(() => window.hnLive.scopes.map((s) => ({
     size: [Number(s.el.dataset.width ?? 6), Number(s.el.dataset.height ?? 4)],
   } : null,
   error: s.status?.classList.contains("hn-live-error") ? s.status.textContent : "",
+  long: s.long, longState: s.longState,
 })));
 
 // Run the full code in native R; return outputs and slot entries as R computes them
@@ -74,7 +75,7 @@ async function native(scope) {
   const run = scope.plot ? [
     `source(${JSON.stringify(join(REPO, "lib/R/plot.R"))})`,
     `.hn_p <- .hn_plot(${JSON.stringify(scope.live.fullCode)}, globalenv(), ${scope.plot.size.join(", ")})`,
-    `for (.hn_s in .hn_p$pages) cat("plot", ${JSON.stringify(SHAPES.join(" "))} |> strsplit(" ") |> unlist() |> ` +
+    `for (.hn_s in gsub("(?s)<clipPath.*?</clipPath>", "", .hn_p$pages, perl = TRUE)) cat("plot", ${JSON.stringify(SHAPES.join(" "))} |> strsplit(" ") |> unlist() |> ` +
       `vapply(function(t) lengths(regmatches(.hn_s, gregexpr(paste0("<", t, "[ >]"), .hn_s))), 0), sep = "\t", fill = TRUE)`,
   ] : [scope.live.fullCode];
   await writeFile(file, [
@@ -87,7 +88,7 @@ async function native(scope) {
       return `cat("slot", t(tex_entries(${expr}, ${digits})), sep = "\\t"); cat("\\n")`;
     }),
   ].join("\n"));
-  const lines = execFileSync("Rscript", ["--vanilla", file], { encoding: "utf8", env: { ...process.env, R_LIBS } }).trim().split("\n");
+  const lines = execFileSync("Rscript", ["--vanilla", file], { encoding: "utf8", cwd: pageDir, env: { ...process.env, R_LIBS } }).trim().split("\n");
   const rows = lines.map((l) => l.split("\t"));
   return {
     outs: rows.filter((r) => r[0] === "out").map((r) => r.slice(1).map(Number)),
@@ -100,16 +101,27 @@ async function native(scope) {
 // thinning depends on font measurements, which differ a little between
 // webR and native R)
 const SHAPES = ["line", "polyline", "polygon", "path", "rect", "circle"];
-const shapeCounts = (svg) => SHAPES.map((t) => (svg.match(new RegExp(`<${t}[ >]`, "g")) ?? []).length).join(" ");
+// (clip paths are left out too: svglite's clipping bookkeeping differs a
+// little between R versions)
+const shapeCounts = (svg) => {
+  const drawn = svg.replace(/<clipPath[\s\S]*?<\/clipPath>/g, "");
+  return SHAPES.map((t) => (drawn.match(new RegExp(`<${t}[ >]`, "g")) ?? []).length).join(" ");
+};
 const lastPlots = new Map();
 
-async function verify(tab, label, { expectChanged = [] } = {}) {
+const nativeChecked = new Map();   // scope id -> what was compared with native R last time
+
+// expectChanged: scopes whose values (or plot) must have changed;
+// expectRerun: plot scopes that ran again (their plot may stay the same)
+async function verify(tab, label, { expectChanged = [], expectRerun = [] } = {}) {
   console.log(`  after ${label}:`);
+  let waiting = 0;
   for (const s of await snapshot(tab)) {
+    if (s.long && s.longState !== "done") { waiting += 1; continue; }   // a long run that has not run (yet)
     if (s.plot) {
       check(s.plot.pages.length > 0 && s.plot.drawn, `#${s.id} plot drawn (${s.plot.pages.length} page(s))`);
       const now = s.plot.pages.join("");
-      if (expectChanged.includes(s.id)) check(now !== lastPlots.get(s.id), `#${s.id} plot changed`);
+      if (expectChanged.includes(s.id) && !expectRerun.includes(s.id)) check(now !== lastPlots.get(s.id), `#${s.id} plot changed`);
       lastPlots.set(s.id, now);
     }
     if (!s.live) { check(false, `#${s.id} has a result`); continue; }
@@ -117,8 +129,10 @@ async function verify(tab, label, { expectChanged = [] } = {}) {
     check(s.shown === s.live.code, `#${s.id} shown code == code R ran`);
     const entries = Object.values(s.live.slots).flatMap((v) => v.entries);
     check(entries.every((e) => s.eqText.some((t) => t.includes(e))), `#${s.id} equations show R's values (${entries.join(", ")})`);
-    if (expectChanged.includes(s.id) && !s.plot) check(s.changed > 0, `#${s.id} ${s.changed} changed value(s) highlighted`);
-    if (s.live.outputs.length || entries.length || s.plot) {
+    if (expectChanged.includes(s.id) && !s.plot && !expectRerun.includes(s.id)) check(s.changed > 0, `#${s.id} ${s.changed} changed value(s) highlighted`);
+    const seen = JSON.stringify([s.live.fullCode, s.live.slots, s.live.outputs.map((o) => s.live.state[o]), s.plot?.pages]);
+    if ((s.live.outputs.length || entries.length || s.plot) && nativeChecked.get(s.id) !== seen) {
+      nativeChecked.set(s.id, seen);
       const r = await native(s);
       const outsOk = s.live.outputs.every((o, i) => {
         const b = [s.live.state[o]].flat(), n = r.outs[i];
@@ -128,6 +142,8 @@ async function verify(tab, label, { expectChanged = [] } = {}) {
       check(outsOk && slotsOk, `#${s.id} full code run in native R gives the same values`);
       if (s.plot) {
         const browser = s.plot.pages.map(shapeCounts);
+        // a long run's full code also draws the earlier runs: compare its own (last) pages
+        if (s.long) r.plots = r.plots.slice(-browser.length);
         // equal, except up to 2 more or fewer <line>s: axis ticks can come and
         // go when the data's range differs by rounding (webR's and native R's
         // maths libraries differ in the last bits)
@@ -140,12 +156,15 @@ async function verify(tab, label, { expectChanged = [] } = {}) {
       }
     }
   }
+  if (waiting) console.log(`    (${waiting} long run(s) waiting to be scrolled to)`);
 }
 
+let pageDir = REPO;
 const browser = await chromium.launch();
 try {
   for (const page of pages) {
     console.log(page);
+    pageDir = join(REPO, dirname(page));
     const tab = await browser.newPage({ viewport: { width: 1200, height: 900 } });
     const errors = [];
     tab.on("pageerror", (e) => errors.push(e.message));
@@ -156,6 +175,35 @@ try {
     const stats = () => tab.evaluate(() => ({ ...window.hnLive.stats }));
     console.log(`  webR + R helpers loaded in ${((await stats()).initMs / 1000).toFixed(1)} s`);
     await verify(tab, "loading");
+
+    // Long runs: scroll to each, in page order, and wait until it is done
+    const longs = await tab.evaluate(() => window.hnLive.scopes.filter((s) => s.long && !s.onView).map((s) => s.id));
+    const state = (id) => tab.evaluate((id) => { const s = window.hnLive.scopes.find((x) => x.id === id); return `${s.longState}${s.partial ? "/partial" : ""}`; }, id);
+    if (longs.length && await tab.evaluate(() => window.hnLive.stoppable)) {
+      // stopping: start the first one, then scroll away
+      const first = longs.find(() => true);
+      await tab.locator(`#${first}-figure`).evaluate((e) => e.scrollIntoView({ block: "center" }));
+      await tab.waitForFunction((id) => window.hnLive.scopes.find((x) => x.id === id).longState === "running", first, { timeout: 60000, polling: 50 });
+      await tab.evaluate(() => window.scrollTo(0, 0));
+      await tab.waitForFunction((id) => window.hnLive.scopes.find((x) => x.id === id).longState !== "running", first, { timeout: 3000, polling: 50 }).catch(() => {});
+      const st = await state(first);
+      if (st === "done") console.log(`    #${first} finished before it could be stopped`);
+      else check(st === "pending/partial", `long run #${first} stops when scrolled out of view (${st})`);
+    }
+    for (const id of await tab.evaluate(() => window.hnLive.scopes.filter((s) => s.long).map((s) => s.id))) longs.includes(id) || longs.push(id);
+    for (const id of longs) {
+      await tab.locator(`#${id}-figure, #${id} ~ .hn-live-code`).first().evaluate((e) => e.scrollIntoView({ block: "center" }));
+      const t0 = Date.now();
+      const done = await tab.waitForFunction((id) => {
+        const s = window.hnLive.scopes.find((x) => x.id === id);
+        return s.longState === "done" || s.status?.classList.contains("hn-live-error");
+      }, id, { timeout: 240000, polling: 250 }).then(() => true, () => false);
+      check(done, `long run #${id} ran to the end (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+    }
+    if (longs.length) {
+      check(await tab.evaluate(() => window.hnLive.stats.frames > 0), "long runs sent frames while running");
+      await verify(tab, "the long runs");
+    }
 
     // Drag each figure
     const figures = await tab.$$eval(".hn-live[data-figure]", (els) => els.map((e) => e.id));
@@ -209,13 +257,13 @@ try {
       console.log(`  slider ${i + 1}: ${after.requests - before.requests} changes, ${after.runs - before.runs} R runs ` +
         `(last one ran ${after.lastScopes} scopes)`);
       const inside = await input.evaluate((el) => {
-        const name = el.closest(".hn-live-slider").dataset.input;
-        const owner = window.hnLive.scopes.find((s) => s.inputs.has(name) && s.blocks.some((b) => b.values()[name] !== undefined));
+        const owner = window.hnLive.sliders.find((sl) => sl.el === el.closest(".hn-live-slider")).owner;
         const inside = (s) => { for (let p = s.parent; p; p = p.parent) if (p === owner) return true; return false; };
-        return window.hnLive.scopes.filter((s) => inside(s) && s.figure).map((s) => s.id);
+        return window.hnLive.scopes.filter((s) => inside(s) && s.figure && !s.long).map((s) => s.id);
       });
       check(after.lastScopes >= 1 + inside.length, `slider reran its scope and the ${inside.length} figure scope(s) inside`);
-      await verify(tab, `slider ${i + 1}`, { expectChanged: inside });
+      // scopes inside reran; plots that do not depend on the input stay the same
+      await verify(tab, `slider ${i + 1}`, { expectChanged: inside, expectRerun: inside });
     }
 
     // Full code panel opens and shows the full code

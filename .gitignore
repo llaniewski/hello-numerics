@@ -20,3 +20,4 @@ node_modules/
 .Rproj.user/
 
 **/*.quarto_ipynb
+Rplots.pdf

@@ -9,6 +9,8 @@ project:
   resources:
     - assets/img/
     - lib/
+    - sw.js
+    - demos/data/
 
 book:
   title: "Hello Numerics"
@@ -39,6 +41,7 @@ book:
       chapters:
         - demos/live-spring.qmd
         - demos/live-plot.qmd
+        - demos/iterative.qmd
 
 filters:
   - filters/macros.lua

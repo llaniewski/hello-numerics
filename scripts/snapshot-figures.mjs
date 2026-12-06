@@ -25,7 +25,8 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8">
 <link rel="stylesheet" href="/assets/css/pencil.css">
 <style>
   html, body { margin: 0; background: transparent; font-family: Roboto, "Helvetica Neue", Arial, sans-serif; }
-  svg.hn-figure { margin: 0; width: 700px; }
+  #fig { display: inline-block; }
+  svg.hn-figure { margin: 0; width: 700px; display: block; }
 </style></head><body><div id="fig"></div></body></html>`;
 
 const server = http.createServer(async (req, res) => {
@@ -55,7 +56,8 @@ try {
       module.draw(svg, state, opts);
       await document.fonts.ready;
     }, item);
-    await page.locator("#fig svg").screenshot({ path: item.file, omitBackground: true });
+    // the whole figure: an R plot scope can draw several plots, one under the other
+    await page.locator("#fig").screenshot({ path: item.file, omitBackground: true });
     console.log(item.file);
   }
 } finally {

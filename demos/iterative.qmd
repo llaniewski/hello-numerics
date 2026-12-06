@@ -1,0 +1,679 @@
+---
+title: "Demo: iterative methods"
+engine: markdown
+---
+
+This page follows a stiffness matrix from a finite element model of a beam, from its structure and eigenvalues to the iterative methods that solve systems with it: Jacobi, Gauss–Seidel, minimal residual (MINRES) and conjugate gradients. It is a demo of long-running code: the loops below draw their progress while they run.
+
+::: {.content-visible when-format="html"}
+::: {.callout-tip}
+## Loops that run while you read
+A loop starts when you scroll to it, and its plot grows as it runs. If you scroll away before it finishes, it stops, and it runs again from the start when you come back. Earlier methods stay in the plots of later ones, so the comparison builds up as you read.
+:::
+:::
+
+::::::::: {.live #beam files="data/S.txt"}
+```{.r .hidden}
+library(Matrix)
+# Where a matrix has nonzero entries
+spy <- function(M, ...) {
+  ij <- which(as.matrix(M) != 0, arr.ind = TRUE)
+  plot(ij[, 2], ij[, 1], pch = 15, cex = 0.3, ylim = c(nrow(M), 1), asp = 1,
+       xlab = "column", ylab = "row", ...)
+}
+```
+
+Let us first load the stiffness matrix from a file:
+
+```r
+S <- as.matrix(read.table("data/S.txt"))
+S <- Matrix(S, sparse = TRUE)
+```
+
+We can show where it has nonzero entries:
+
+::: {.live .plot #spy-S height="5"}
+```r
+spy(S)
+```
+:::
+
+Now its eigenvalues:
+
+::: {.live .plot #eig-S height="3.5"}
+```r
+lam <- eigen(S)$values
+barplot(lam, border = NA, main = "Eigenvalues of S")
+```
+
+$$
+\lambda = \begin{bmatrix} {{t(head(lam, 3))|3}} & \cdots & {{t(tail(lam, 4))|3}} \end{bmatrix}
+$$
+:::
+
+As the matrix is symmetric, all its eigenvalues are real. Note that the last three are practically zero. They belong to the free degrees of freedom of the beam: it can move left and right, up and down, and turn, without any force. We can remove them by replacing the corresponding rows (and columns) with those of the identity matrix:
+
+:::::::: {.live #fixed}
+```r
+fix <- c(1, 2, 42)    # the chosen rows
+I <- diag(nrow(S))    # the identity matrix of the same size
+S[fix, ] <- I[fix, ]  # replace the rows
+S[, fix] <- I[, fix]  # and the columns (so that S stays symmetric)
+```
+
+::: {.live .plot #eig-fixed height="3.5"}
+```r
+lam <- eigen(S)$values
+barplot(lam, border = NA, main = "Eigenvalues of S")
+```
+
+$$
+\lambda = \begin{bmatrix} {{t(head(lam, 3))|3}} & \cdots & {{t(tail(lam, 4))|3}} \end{bmatrix}
+$$
+:::
+
+Now the last eigenvalues are not zero any more.
+
+## The inverse is full {#sec-inverse}
+
+Although $S$ is sparse (it has few nonzero entries), its inverse $S^{-1}$ is full:
+
+```r
+Si <- solve(S)   # with one argument, solve() returns the inverse
+```
+
+::: {.live .plot #spy-Si height="5"}
+```r
+spy(Si)
+```
+
+$$
+\text{nonzero entries of } S^{-1}:\ {{sum(Si != 0)|6}} \text{ out of } {{length(Si)|6}}
+$$
+:::
+
+Think of it this way. The $k$-th column of $S^{-1}$ is $S^{-1}v$, where $v$ is zero everywhere except for a one in the $k$-th place. So it is the deformation of the beam under a unit force at the $k$-th degree of freedom. Wherever we apply a force, every degree of freedom moves a little, so every column of $S^{-1}$ is full of nonzero entries.
+
+## A force on the beam {#sec-force}
+
+Let us apply a force at the 80th degree of freedom. The force vector $F$ is zero everywhere except for its 80th entry:
+
+::::::: {.live #force}
+```{.r .hidden}
+# Eigenvalues in the complex plane, with circles around 1
+plot.spectrum <- function(lam) {
+  plot(lam + 0i, asp = 1, xlim = c(-1, 3), col = 2, xlab = "Re", ylab = "Im")
+  a <- seq(0, 2 * pi, length.out = 200)
+  for (d in seq(0.2, 1, 0.2)) lines(d * sin(a) + 1, d * cos(a), lty = 2, col = 8)
+}
+```
+
+```r
+i <- 80
+F <- rep(0, nrow(S))
+F[i] <- -10
+```
+
+The deformation caused by this force is $d = S^{-1}F$. It is hard to read as a plain list of numbers, but every other entry is a displacement in X, and the others in Y:
+
+::: {.live .plot #displacement height="3.5"}
+```r
+d <- solve(S, F)   # solve() solves S d = F
+plot(d, col = 2:3, pch = 16, xlab = "degree of freedom", ylab = "d")
+legend("topright", c("X", "Y"), col = 2:3, pch = 16, bty = "n")
+```
+:::
+
+This is exactly $-10$ times the $i$-th column of $S^{-1}$:
+
+::: {.live .plot #column height="3.5"}
+```r
+plot(Si[, i], col = 2:3, pch = 16, xlab = "row", ylab = "column i of S⁻¹")
+```
+:::
+
+::: {.live-slider input="i" min="1" max="252" step="1" color="pen1"}
+Degree of freedom $i$ where the force acts
+:::
+
+## Residual {#sec-residual}
+
+Computing $S^{-1}$ is very expensive, and for large problems even storing it may be impossible. That is why numerical methods almost never compute the inverse of a matrix: they solve the given system $Sx = F$ instead. Here the right-hand side is the force vector $F$, and the unknown $x$ is the deformation. For large linear and nonlinear systems we use **iterative methods**. They do not try to solve the problem in general (find $S^{-1}$), but to find the best approximation of the solution $x$ in as few iterations as possible. But how can we tell whether an approximation is close to the solution, if we do not know the solution?
+
+Take any vector:
+
+::: {.live .plot #residual height="3.5"}
+```r
+set.seed(123)
+x0 <- rnorm(ncol(S))
+plot(x0)
+```
+
+All we can tell is how far we are from satisfying the system, by subtracting its left-hand side from its right-hand side:
+
+```r
+x <- x0
+r <- F - S %*% x
+plot(r)
+```
+
+$$
+\|r\|_2 = \sqrt{\textstyle\sum_i r_i^2} = {{sqrt(sum(r^2))|4}}
+$$
+:::
+
+This vector is called the **residual**. To measure it with one number, we usually take its length $\|r\|_2=\sqrt{\sum_ir_i^2}$.
+
+Note that the residual tells us how far we are from the solution, but practically nothing about the direction we should go. We are at $x$ and want to be at $S^{-1}F$, but the direction we know is not $S^{-1}F - x$, only $F - Sx$. To know where to go, we need some approximation of $S^{-1}$. Such an approximation is called a **preconditioner**. We usually say that we construct $P \simeq S$, so that $P^{-1} \simeq S^{-1}$, but it is better to think of the preconditioner as the operator $P^{-1}$, because that is all a program ever applies. The simplest example is the inverse of the diagonal of the matrix (the Jacobi preconditioner):
+
+:::::: {.live #precond}
+```r
+P <- S
+P[row(P) != col(P)] <- 0
+```
+
+There is no good way to tell whether a matrix is a good preconditioner for another, except by looking at the properties of $P^{-1}S$. We would like it to be as close as possible to the identity matrix. In large problems we cannot afford to look, but here we can:
+
+```r
+lam <- eigen(solve(P, S))$values
+```
+
+::: {.live .plot #eig-jacobi height="3.5"}
+```r
+barplot(lam, border = NA, main = "Eigenvalues of P⁻¹S")
+```
+:::
+
+Compared with $S$, its eigenvalues are gathered around $1$. In the complex plane, we want all of them as close to $1$ as possible:
+
+::: {.live .plot #plane-jacobi}
+```r
+plot.spectrum(lam)
+```
+:::
+::::::
+
+Another simple preconditioner is the lower triangular part of $S$ (the Gauss–Seidel preconditioner):
+
+:::::: {.live #precond-gs}
+```r
+P <- tril(S)
+```
+
+Such a matrix is also very easy to invert, and it gives a very decent distribution of eigenvalues:
+
+::: {.live .plot #plane-gs}
+```r
+lam <- eigen(solve(P, S))$values
+plot.spectrum(lam)
+```
+:::
+
+They are not purely real any more, because $P$ is not symmetric.
+::::::
+
+## Iterations {#sec-iterations}
+
+::::: {.live #iter}
+```{.r .hidden}
+# The residual history of each method, filled by the loops below
+resid <- list()
+residual <- function(it, r, name) {
+  if (it == 1) resid[[name]] <<- numeric(0)   # a new run of this method
+  res <- sqrt(sum(r^2))
+  resid[[name]][it] <<- res
+  res < 1e-6 || res > 1e9                     # converged, or diverged
+}
+draw.residuals <- function(name = names(resid)) {
+  h <- resid[name]
+  plot(NA, xlim = c(1, max(2, lengths(h))), ylim = range(unlist(h)), log = "y",
+       xlab = "iteration", ylab = "residual")
+  for (j in seq_along(h)) lines(h[[j]], col = j)
+  legend("topright", names(h), col = seq_along(h), lty = 1, bty = "n")
+}
+delete.residuals <- function(name) resid[name] <<- NULL
+# Eigenvalues of an iteration matrix, with the unit circle; outside: red
+plot.iteration <- function(lam) {
+  plot(lam + 0i, asp = 1, xlim = c(-2, 2), col = ifelse(Mod(lam) < 1, 1, 2),
+       xlab = "Re", ylab = "Im")
+  a <- seq(0, 2 * pi, length.out = 200)
+  lines(sin(a), cos(a), lty = 2, col = 8)
+}
+I <- diag(nrow(S))
+```
+
+All the methods below start from zero, and stop when the residual is below $10^{-6}$, grows above $10^9$, or after this many iterations:
+
+```r
+itmax <- 2000
+x0 <- rep(0, ncol(S))
+```
+
+### Jacobi {#sec-jacobi}
+
+:::: {.live #jacobi}
+Let us take our simplest preconditioner,
+
+```r
+P <- S
+P[row(P) != col(P)] <- 0
+```
+
+and in every iteration move by $P^{-1}r \simeq S^{-1}r = S^{-1}(F-Sx) = S^{-1}F-x$. This should lead us to the solution:
+
+::: {.live .plot #run-jacobi}
+```r
+x <- x0
+for (i in 1:itmax) {
+  r <- F - S %*% x
+  p <- solve(P, r)
+  x <- x + p
+  if (residual(i, r, "Jacobi")) break
+  refresh(draw.residuals())
+}
+draw.residuals()
+```
+
+$$
+i = {{i}}, \qquad \|r\| = {{sqrt(sum(r^2))|3}}
+$$
+:::
+
+Instead of falling, the residual grows exponentially. Looking at the procedure, it keeps multiplying $x$ by $(I-P^{-1}S)$, because
+$$
+x \leftarrow x + p = x + P^{-1}r = x + P^{-1}(F-Sx) = (I-P^{-1}S)\,x + P^{-1}F.
+$$
+So the eigenvalues of $I-P^{-1}S$ outside the unit circle make it diverge:
+
+::: {.live .plot #iteration-jacobi}
+```r
+lam <- eigen(I - solve(P, S))$values
+plot.iteration(lam)
+```
+:::
+
+To avoid this, we can introduce a relaxation factor $\alpha < 1$, which scales the eigenvalues so that they fit in the stable circle:
+
+::: {.live #relax}
+```r
+alpha <- 0.7
+```
+
+::: {.live .plot #iteration-relax}
+```r
+lam <- eigen(I - alpha * solve(P, S))$values
+plot.iteration(lam)
+```
+:::
+
+With such an $\alpha$, the method converges:
+
+::: {.live .plot #run-relax}
+```r
+delete.residuals("Jacobi")
+x <- x0
+for (i in 1:itmax) {
+  r <- F - S %*% x
+  p <- solve(P, r)
+  x <- x + alpha * p
+  if (residual(i, r, "Jacobi, relaxed")) break
+  refresh(draw.residuals())
+}
+draw.residuals()
+```
+
+$$
+i = {{i}}, \qquad \alpha = {{alpha}}, \qquad \|r\| = {{sqrt(sum(r^2))|3}}
+$$
+:::
+
+::: {.live-slider input="alpha" min="0.1" max="1.2" step="0.05" color="pen1"}
+Relaxation factor $\alpha$
+:::
+:::
+::::
+
+### Gauss–Seidel {#sec-gauss-seidel}
+
+:::: {.live #gs}
+Now let us take the lower triangular part of $S$ as the preconditioner again. With it, $\alpha$ can be even larger than one (over-relaxation):
+
+```r
+P <- tril(S)
+alpha <- 1.5
+```
+
+::: {.live .plot #iteration-gs}
+```r
+lam <- eigen(I - alpha * solve(P, S))$values
+plot.iteration(lam)
+```
+:::
+
+::: {.live .plot #run-gs}
+```r
+x <- x0
+for (i in 1:itmax) {
+  r <- F - S %*% x
+  p <- solve(P, r)
+  x <- x + alpha * p
+  if (residual(i, r, "Gauss-Seidel, relaxed")) break
+  refresh(draw.residuals())
+}
+draw.residuals()
+```
+
+$$
+i = {{i}}, \qquad \|r\| = {{sqrt(sum(r^2))|3}}
+$$
+:::
+
+::: {.live-slider input="alpha" min="0.1" max="1.95" step="0.05" color="pen1"}
+Relaxation factor $\alpha$
+:::
+::::
+
+### Minimal residual {#sec-minres}
+
+:::: {.live #minres}
+Using one $\alpha$ for all iterations is clearly not optimal: it should be chosen anew in every step. If we take the sum of squares of the residual, $f(\alpha) = \sum_i r_i^2 = r^T r$, we can choose $\alpha$ so that $f$ is minimal **after** the iteration. The residual after the iteration is
+$$
+r^{(n+1)} = F - Sx^{(n+1)} = F - Sx^{(n)} - \alpha Sp = r^{(n)} - \alpha Sp.
+$$
+Differentiating $f$ with respect to $\alpha$ and setting the derivative to zero, we get
+$$
+\alpha=\frac{r^T (Sp)}{(Sp)^T(Sp)}.
+$$
+
+Let us try it with the diagonal preconditioner:
+
+```r
+P <- S
+P[row(P) != col(P)] <- 0
+```
+
+To see better what happens, we keep all the $\alpha$'s in a vector, and plot them at the end:
+
+::: {.live .plot #run-minres}
+```r
+x <- x0
+alphas <- NULL
+for (i in 1:itmax) {
+  r <- F - S %*% x
+  p <- solve(P, r)
+  Ap <- S %*% p
+  alpha <- sum(r * Ap) / sum(Ap * Ap)
+  x <- x + alpha * p
+  alphas <- c(alphas, alpha)
+  if (residual(i, r, "Basic MINRES")) break
+  refresh(draw.residuals())
+}
+draw.residuals()
+plot(alphas, log = "y", ylab = "alpha", xlab = "iteration")
+abline(h = 0.7, lty = 2)
+```
+
+$$
+i = {{i}}, \qquad \|r\| = {{sqrt(sum(r^2))|3}}
+$$
+:::
+
+With this optimal choice of $\alpha$ the residual falls monotonically. The second plot shows the values $\alpha$ took during the iterations: many of them are far outside the range of stable under-relaxation factors for the Jacobi method (the dashed line is $0.7$). So in a single iteration, $\alpha$ is not limited by the most outlying eigenvalues of $P^{-1}S$.
+
+The rather uneven behaviour of MINRES comes from a common situation, in which what we gain in one step we "lose" in the next. The method reduces the residual monotonically, so we do not really lose anything; rather, we do not gain as much as we could. Imagine we want to reach a harbour on a lake, but because of the wind we can only sail at a slant. If we always sail in one direction until we are as close to the harbour as we can get (minimal residual), and only then turn, the next leg is a long one again.
+
+::: {.live #lake}
+```{.r .hidden}
+draw.lake <- function(b) {
+  a <- seq(0, 2 * pi, length.out = 100)
+  r <- 2 + cos(2 * a + 0.4)
+  plot(cos(a) * r, sin(a) * r, asp = 1, type = "l", axes = FALSE, xlab = "", ylab = "")
+  points(b[1], b[2], pch = 16, cex = 2)
+}
+draw.boat <- function(x, p, i = 0) {
+  points(x[1], x[2], pch = 15)
+  if (!is.na(i)) text(x[1], x[2], paste0("x", i), adj = c(1.1, 1.1))
+  arrows(x[1], x[2], x[1] + p[1], x[2] + p[2], angle = 10, length = 0.15, col = 8)
+  if (!is.na(i)) text(x[1] + p[1] * 0.6, x[2] + p[2] * 0.6, paste0("p", i), adj = c(1.1, 1.1))
+}
+```
+
+So take a lake, a harbour $b$ on it, and a starting point $x_0$ for the boat. Then a matrix $A$ that gives the plain Euclidean distance, and a preconditioner that only gives slanted directions:
+
+```r
+b1 <- 2.9; b2 <- 0      # the harbour
+x1 <- -0.5; x2 <- 0.5   # the boat
+b <- c(b1, b2)
+A <- diag(2)
+P <- matrix(c(1, 0.8, 0.9, 1), 2, 2) * 4
+```
+
+For the starting point we compute the residual and the direction $p$. The optimal $\alpha$ is the step after which $x_1$ is closest to the harbour, given by the same formula, so the boat sails only part of the vector $p$:
+
+::: {.live .plot #boat-step drag="x1:x2 b1:b2"}
+```r
+x <- c(x1, x2)
+r <- b - A %*% x
+p <- solve(P, r)
+Ap <- A %*% p
+alpha <- sum(r * Ap) / sum(Ap * Ap)
+draw.lake(b)
+draw.boat(x, p)
+x <- x + alpha * p
+r <- b - A %*% x
+p <- solve(P, r)
+draw.boat(x, p, 1)
+Ap <- A %*% p
+alpha1 <- sum(r * Ap) / sum(Ap * Ap)
+```
+
+$$
+\alpha_0 = {{alpha|3}}, \qquad \alpha_1 = {{alpha1|3}}
+$$
+:::
+
+But in the new direction $\alpha$ is large, and $x$ moves far along the slant again:
+
+::: {.live .plot #boat-path drag="x1:x2 b1:b2"}
+```r
+draw.lake(b)
+x <- c(x1, x2)
+for (i in 1:12) {
+  r <- b - A %*% x
+  p <- solve(P, r)
+  draw.boat(x, p, NA)
+  Ap <- A %*% p
+  alpha <- sum(r * Ap) / sum(Ap * Ap)
+  x <- x + alpha * p
+}
+```
+:::
+
+::: {.content-visible when-format="html"}
+Drag the boat and the harbour.
+:::
+:::
+
+To improve the convergence, we can keep the previous direction $q$ and use it to correct the next one. Say the preconditioner points in a direction $p=P^{-1}r$, and in the previous iteration we moved along $q$. We can remove the part of $p$ we already covered in the previous iteration, by taking $p' = p - \beta q$. With the same reasoning as before, $\beta=\frac{(Sq)^T(Sp)}{(Sq)^T(Sq)}$, or more precisely
+$$
+\beta=\left[(Sq)^T(Sq)\right]^{-1}\left[(Sq)^T(Sp)\right].
+$$
+
+::: {.live .plot #run-minres-beta}
+```r
+x <- x0
+for (i in 1:itmax) {
+  r <- F - S %*% x
+  p <- solve(P, r)
+  if (i != 1) {
+    Ap <- S %*% p
+    Aq <- S %*% q
+    beta <- sum(Ap * Aq) / sum(Aq * Aq)
+    p <- p - beta * q
+  }
+  Ap <- S %*% p
+  alpha <- sum(r * Ap) / sum(Ap * Ap)
+  x <- x + alpha * p
+  if (residual(i, r, "MINRES + beta")) break
+  q <- p
+  refresh(draw.residuals())
+}
+draw.residuals()
+```
+
+$$
+i = {{i}}, \qquad \|r\| = {{sqrt(sum(r^2))|3}}
+$$
+:::
+
+The modified method is clearly faster, and also steadier (without long flat stretches). We can take this reasoning further and keep all the previous directions, to correct each new one:
+
+::: {.live .plot #run-minres-full}
+```r
+x <- x0
+q <- NULL
+for (i in 1:itmax) {
+  r <- F - S %*% x
+  p <- solve(P, r)
+  if (i != 1) {
+    Ap <- S %*% p
+    Aq <- S %*% q
+    beta <- solve(t(Aq) %*% Aq, t(Aq) %*% Ap)
+    p <- p - q %*% beta
+  }
+  Ap <- S %*% p
+  alpha <- sum(r * Ap) / sum(Ap * Ap)
+  x <- x + alpha * p
+  if (residual(i, r, "MINRES + beta (full)")) break
+  q <- cbind(p, q)
+  refresh(draw.residuals())
+}
+draw.residuals()
+```
+
+$$
+i = {{i}}, \qquad \|r\| = {{sqrt(sum(r^2))|3}}
+$$
+:::
+
+This method converges very fast, but in general it has to store a large number of vectors. It also has to invert the matrix $\left[(Sq)^T(Sq)\right]$, which grows from iteration to iteration. That matrix is often badly conditioned, and a correct implementation of the method needs some extra care. Usually the set of vectors $q$ is reset every now and then, to avoid the growing problems.
+
+### Symmetric positive definite matrices {#sec-spd}
+
+If the matrix $A$ is symmetric, solving $Ax=b$ is equivalent not only to minimizing the residual ($r^Tr$), but also to minimizing $a(x) = x^TAx - 2 x^T b$. The only difference this makes is in the formulas for $\alpha$ and $\beta$:
+$$
+\alpha=\frac{r^T p}{p^T A p},\qquad
+\beta=\left[q^T A q\right]^{-1}\left[q^T A p\right].
+$$
+
+::: {.live .plot #run-spd}
+```r
+x <- x0
+q <- NULL
+for (i in 1:itmax) {
+  r <- F - S %*% x
+  p <- solve(P, r)
+  if (i != 1) {
+    Aq <- S %*% q
+    beta <- solve(t(Aq) %*% q, t(Aq) %*% p)
+    p <- p - q %*% beta
+  }
+  Ap <- S %*% p
+  alpha <- sum(r * p) / sum(p * Ap)
+  x <- x + alpha * p
+  if (residual(i, r, "Symmetric, positive MINRES (full)")) break
+  q <- cbind(p, q)
+  refresh(draw.residuals())
+}
+draw.residuals()
+```
+
+$$
+i = {{i}}, \qquad \|r\| = {{sqrt(sum(r^2))|3}}
+$$
+:::
+
+This method also converges very well. The plot shows, however, that its convergence is not monotonic:
+
+::: {.live .plot #spd-only run="visible" height="3.5"}
+```r
+draw.residuals("Symmetric, positive MINRES (full)")
+```
+:::
+
+This is not unexpected, because we now minimize $x^TAx-2x^Tb$ (and it does fall monotonically), not $\sum_i r^2_i$.
+
+What is not visible at once is that in every iteration the vector $\beta$ has only one nonzero entry (the one for the $q$ from the directly preceding iteration). For example, $\beta$ from the last iteration is
+
+$$
+\beta = \begin{bmatrix} {{t(head(beta, 3))|3}} & \cdots & {{t(tail(beta, 3))|3}} \end{bmatrix}
+$$
+
+This is no accident, but an analytical consequence of the previous iterations; showing it is a good exercise for the reader. Thanks to this property (remember: for symmetric positive definite matrices), it is enough to keep one vector $q$ to get the same convergence as when keeping all of them. This method is called the **Conjugate Gradient** method:
+
+::: {.live .plot #run-cg}
+```r
+x <- x0
+for (i in 1:itmax) {
+  r <- F - S %*% x
+  p <- solve(P, r)
+  if (i != 1) {
+    Aq <- S %*% q
+    beta <- sum(Aq * p) / sum(Aq * q)
+    p <- p - q %*% beta
+  }
+  Ap <- S %*% p
+  alpha <- sum(r * p) / sum(p * Ap)
+  x <- x + alpha * p
+  if (residual(i, r, "Conjugate Gradient")) break
+  q <- p
+  refresh(draw.residuals())
+}
+draw.residuals()
+```
+
+$$
+i = {{i}}, \qquad \|r\| = {{sqrt(sum(r^2))|3}}
+$$
+:::
+
+Finally, this method converges so well that we can use it even without any preconditioner (with the order of the computations rearranged a little):
+
+::: {.live .plot #run-cg-plain}
+```r
+x <- x0
+r <- F - S %*% x
+q <- r
+for (i in 1:itmax) {
+  if (residual(i, r, "Conjugate Gradient (no precond)")) break
+  Aq <- S %*% q
+  alpha <- sum(r * q) / sum(q * Aq)
+  x <- x + alpha * q
+  r <- r - alpha * Aq
+  beta <- sum(r * Aq) / sum(q * Aq)
+  q <- r - beta * q
+  refresh(draw.residuals())
+}
+draw.residuals()
+```
+
+$$
+i = {{i}}, \qquad \|r\| = {{sqrt(sum(r^2))|3}}
+$$
+:::
+
+The number of iterations each method needed to reach the required residual (of those you have run):
+
+::: {.live .plot #summary run="visible" height="3.5"}
+```r
+it <- lengths(resid)
+par(mar = c(3, 15, 1, 3))
+bars <- barplot(it, horiz = TRUE, las = 1, col = 3, border = NA, xlab = "iterations")
+text(it, bars, ifelse(it >= itmax, paste(">", itmax), it), pos = 4, xpd = NA)
+```
+:::
+::::
+:::::
+:::::::
+::::::::
+:::::::::

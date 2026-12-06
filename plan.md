@@ -173,6 +173,20 @@ Plain R plotting code in a live scope, drawn in the pencil style. R draws, JavaS
 - [x] **5b.5 Demo** `demos/live-plot.qmd`: slider in an outer scope, pen colours, log axes, dragging measurements under a least-squares fit, "how this page is written".
 - [x] **5b.6 Tests**: `tests/testthat/test-plot.R`; the browser check verifies plot scopes (drawn, changed after drag/slider, same shapes as the full code in native R, tick lines ±2). CI checks all four live pages.
 
+## Phase 5c: Long runs with `refresh()` (`demos/iterative.qmd`)
+
+Snippets that run long (iterative methods on real-size systems) update the page while they run, and are stopped and restarted cleanly. Decided with the author: cross-origin isolation assumed; stopping is done by `refresh()` itself (R's own condition mechanism), webR's `interrupt()` is kept for later; a long run starts when it scrolls into view and is stopped when it leaves (rerun from the start when it comes back).
+
+Spikes (2026-12-06): R -> page messages (`BroadcastChannel` from `webr::eval_js`) arrive during a run. Page -> R messages cannot reach webR's worker (in the isolated, SharedArrayBuffer mode it waits in `Atomics.wait` and never runs its event loop), but a **synchronous request** from the worker to our own **service worker** can: the loop stopped 8 ms after the flag was set; one check costs about 4 ms, so checks are throttled. The same service worker makes the page cross-origin isolated (adds COOP/COEP), as GitHub Pages cannot set headers. Service workers need HTTPS or localhost: on the plain-http phone preview, long runs just run to the end.
+
+- [x] **5c.1 Isolation**: `sw.js` at the site root (COOP/COEP on every response, stop-flag endpoint `__hn/ctl`), registered by `page.js` on pages with live content (one reload on the first visit). Check that the whole book works isolated (fonts, KaTeX, webR, packages).
+- [x] **5c.2 `refresh(plot)`** (`lib/R/live.R`): checks the stop flag (throttled), stops with an `hn_stop` condition (not an error, so `tryCatch(error =)` does not swallow it); sends frames (throttled): the `plot` argument drawn on a fresh svglite device only when a frame is sent, and the scope's equation slots, evaluated where `refresh()` is called.
+- [x] **5c.3 Scheduling** (`page.js`): scopes whose code calls `refresh()` are long runs, run alone: started when visible, stopped when out of view or when the reader changes something elsewhere (then restarted), not repeated when done. Status line with the state. Without a service worker: run to the end.
+- [x] **5c.4 Shared state**: `<<-` into an enclosing scope across sibling scopes. PDF: scopes evaluated in page order in one session (persistent environments); `refresh()` does nothing. "Full code" of a long run includes the earlier long runs of the same parent, and defines `refresh()` as a no-op.
+- [x] **5c.5 Data files**: `files="data/S.txt"` on a scope: copied into webR's file system (page-relative), read with the page's directory as working directory in native R.
+- [x] **5c.6 Page** `demos/iterative.qmd`: the author's course script (metnum_skrypt02, Polish) translated, with live and long-running parts.
+- [x] **5c.7 Tests and docs.**
+
 ## Phase 6: Later (not part of this migration)
 
 - [ ] Write the content chapters (math → iterative methods → FDM → FEM → FVM → LBM).
@@ -209,3 +223,4 @@ Plain R plotting code in a live scope, drawn in the pencil style. R draws, JavaS
 | 2026-12-01 | Content | `fem/mesh.qmd`: draw a shape, RTriangle meshes it (figure `mesh`; vector inputs in live code and in the PDF filter; sliders for `max_area`, `min_angle`). Browser check draws on figures without handles and runs native R with the renv library. |
 | 2026-12-01 | Content | Mesh helpers moved to `lib/js/kit/mesh.js`; figure `mesh-view` repeats the mesh above the sliders (nested inside the drawing figure's scope); status line placed before a scope's first heading or nested scope. |
 | 2026-12-06 | 5b | R plots in pen style: `lib/R/plot.R` (svglite device, pen palette, hand-drawn axes, log ticks, titles at arrow tips), `lib/js/kit/rplot.js`, figure `rplot` (`.live .plot`, dragging with `drag=`), PDF snapshots, demo page, R and browser tests. |
+| 2026-12-06 | 5c | Long runs with `refresh()`: service worker `sw.js` (isolation + stop flags), frames through a BroadcastChannel, visibility scheduling and preemption, `run="visible"`, data files, PDF evaluation in page order, `demos/iterative.qmd` (the author's course script, translated), browser check of long runs. |

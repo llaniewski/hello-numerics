@@ -319,8 +319,17 @@ static_page = function(doc)
     return out
   end
 
-  -- 2. What to compute: every scope with a figure or equations, once per state
-  local tasks = {}
+  -- 2. What to compute. Every scope runs once, in page order, in one R
+  --    session (as in the browser: `<<-` into an enclosing scope collects
+  --    results across scopes), with its first pdf-state if that only changes
+  --    its own code. Other states run separately, with the code of the
+  --    enclosing scopes. Scopes with a figure or equations are read back.
+  local rtasks, tasks = {}, {}
+  local function plot_size(s)
+    if s.figure ~= "rplot" then return nil end
+    local a = s.div.attributes
+    return { tonumber(a.width or 6), tonumber(a.height or 4) }
+  end
   for _, s in ipairs(scopes) do
     local figure = s.div.attributes["figure"]
     if figure then
@@ -328,61 +337,89 @@ static_page = function(doc)
       s.inputs = s.div.attributes["inputs"] and split_list(s.div.attributes["inputs"]) or module_list(figure, "inputs")
       s.outputs = s.div.attributes["outputs"] and split_list(s.div.attributes["outputs"]) or module_list(figure, "outputs")
     end
-    if figure or #s.eqs > 0 then
-      s.states = parse_states(figure and s.div.attributes["pdf-states"] or nil)
-      s.results = {}
-      for i, state in ipairs(s.states) do
+    local wanted = figure or #s.eqs > 0
+    s.states = parse_states(figure and s.div.attributes["pdf-states"] or nil)
+    local dir = ROOT .. "/" .. pandoc.path.directory(s.file)
+    -- the scope's own code with the first state's values, if they are its own
+    local own, own_only = { table.unpack(s.codes) }, true
+    for name, value in pairs(s.states[1]) do
+      local done = false
+      for k, text in ipairs(own) do
+        local new, ok = set_literal(text, name, value)
+        if ok then own[k] = new; done = true; break end
+      end
+      if not done then own_only = false end
+    end
+    if not own_only then own = { table.unpack(s.codes) } end
+    table.insert(rtasks, { id = s.id, parent = s.parent and s.parent.id or "", code = table.concat(own, "\n"),
+      dir = dir, read = wanted and own_only, outputs = s.outputs or {}, templates = s.eqs, plot = plot_size(s) })
+    if wanted and own_only then table.insert(tasks, { scope = s, state = 1, r = #rtasks, texts = { own } }) end
+    s.shown = own
+
+    for i, state in ipairs(s.states) do
+      if wanted and (i > 1 or not own_only) then
         -- the code of the scope chain, with this state's values filled in
-        local codes, applied = {}, {}
         local scope_chain = chain(s)
         local texts = {}
         for j, c in ipairs(scope_chain) do texts[j] = { table.unpack(c.codes) } end
         for name, value in pairs(state) do
+          local applied = false
           for j = #scope_chain, 1, -1 do          -- innermost scope that assigns it
-            local done = false
             for k, text in ipairs(texts[j]) do
               local new, ok = set_literal(text, name, value)
-              if ok then texts[j][k] = new; done = true; break end
+              if ok then texts[j][k] = new; applied = true; break end
             end
-            if done then applied[name] = true; break end
+            if applied then break end
           end
-          if not applied[name] then error("pdf-states: no literal assignment of " .. name .. " in scope " .. s.id) end
+          if not applied then error("pdf-states: no literal assignment of " .. name .. " in scope " .. s.id) end
         end
+        local codes = {}
         for j = 1, #scope_chain do table.insert(codes, table.concat(texts[j], "\n")) end
         if i == 1 then s.shown = texts[#texts] end
-        -- input values for the figure: from the code as it runs in this state
-        local values = {}
-        for _, name in ipairs(s.inputs or {}) do
-          for j = #scope_chain, 1, -1 do
-            for _, text in ipairs(texts[j]) do
-              values[name] = values[name] or find_literal(text, name)
-            end
-          end
-        end
-        table.insert(tasks, { scope = s, state = i, codes = codes, values = values })
+        table.insert(rtasks, { chain = codes, dir = dir, outputs = s.outputs or {}, templates = s.eqs, plot = plot_size(s) })
+        table.insert(tasks, { scope = s, state = i, r = #rtasks, texts = texts })
       end
     end
   end
+  -- input values for the figures: from the code as it runs in each state
+  for _, t in ipairs(tasks) do
+    local s, values = t.scope, {}
+    local scope_chain = chain(s)
+    for _, name in ipairs(s.inputs or {}) do
+      local texts = t.texts
+      if #texts == 1 then   -- own code only: the enclosing scopes as written
+        texts = {}
+        for j, c in ipairs(scope_chain) do texts[j] = c.codes end
+        texts[#texts] = t.texts[1]
+      end
+      for j = #texts, 1, -1 do
+        for _, text in ipairs(texts[j]) do values[name] = values[name] or find_literal(text, name) end
+      end
+    end
+    t.values = values
+  end
 
   -- 3. Native R: one call for the whole page
-  local calls = {}
-  for _, t in ipairs(tasks) do
-    local plot = "NULL"
-    if t.scope.figure == "rplot" then
-      local a = t.scope.div.attributes
-      plot = string.format("c(%s, %s)", tonumber(a.width or 6), tonumber(a.height or 4))
-    end
-    table.insert(calls, string.format("  hn_static(%s, %s, %s, plot = %s)",
-      r_vec(t.codes), r_vec(t.scope.outputs or {}), r_vec(t.scope.eqs), plot))
+  local function r_task(t)
+    local plot = t.plot and string.format("c(%s, %s)", t.plot[1], t.plot[2]) or "NULL"
+    local common = string.format("dir = %s, outputs = %s, templates = %s, plot = %s",
+      r_string(t.dir), r_vec(t.outputs), r_vec(t.templates), plot)
+    if t.chain then return string.format("  list(chain = %s, %s)", r_vec(t.chain), common) end
+    return string.format("  list(id = %s, parent = %s, code = %s, read = %s, %s)",
+      r_string(t.id), r_string(t.parent), r_string(t.code), t.read and "TRUE" or "FALSE", common)
   end
+  local calls = {}
+  for _, t in ipairs(rtasks) do table.insert(calls, r_task(t)) end
   local script = table.concat({
     "source(" .. r_string(ROOT .. "/lib/R/tex.R") .. ")",
     "source(" .. r_string(ROOT .. "/lib/R/plot.R") .. ")",
     "source(" .. r_string(ROOT .. "/lib/R/static.R") .. ")",
-    "res <- list(\n" .. table.concat(calls, ",\n") .. "\n)",
-    "cat(jsonlite::toJSON(res, digits = NA))",
+    "res <- hn_static_page(list(\n" .. table.concat(calls, ",\n") .. "\n))",
+    "cat(jsonlite::toJSON(res, digits = NA, null = 'null'))",
   }, "\n")
-  local results = pandoc.json.decode(run("Rscript", { "-" }, script), false)
+  local all = pandoc.json.decode(run("Rscript", { "-" }, script), false)
+  local results = {}
+  for i, t in ipairs(tasks) do results[i] = all[t.r] end
 
   -- 4. Figures: one headless browser call for the page
   local figdir = ROOT .. "/_figs"
@@ -398,7 +435,7 @@ static_page = function(doc)
         local v = r.outputs[j]
         state[name] = (#v == 1) and v[1] or v
       end
-      if r.plot and r.plot.pages then state.plot = { coords = r.plot.coords, pages = r.plot.pages } end
+      if type(r.plot) == "table" and r.plot.pages then state.plot = { coords = r.plot.coords, pages = r.plot.pages } end
       local data = {}
       for name, value in pairs(s.div.attributes) do data[camel(name)] = value end
       local stem = pandoc.path.split_extension(s.file):gsub("[/\\]", "-")

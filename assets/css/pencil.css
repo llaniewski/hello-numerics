@@ -148,3 +148,8 @@ code.hn-slider-value.hn-q-pen3 { color: var(--hn-pen3); }
 .hn-rplot text { font-family: "Patrick Hand", "Comic Neue", "Segoe Print", cursive; fill: var(--hn-pen0); }
 .hn-figure.hn-rplot { overflow: visible; }
 .hn-rplot-pages > svg + svg { margin-top: 0.5rem; }
+
+/* Long runs (scopes calling refresh()): their state under the figure */
+.hn-live-status.hn-live-long { font-size: 0.85em; opacity: 0.75; }
+.hn-live-status.hn-live-long-running::before { content: "● "; color: var(--hn-pen1); animation: hn-blink 1s steps(2) infinite; }
+@keyframes hn-blink { 50% { opacity: 0.2; } }

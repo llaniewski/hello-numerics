@@ -17,8 +17,8 @@
 # The shown code doesn't need any of this: pasted into R, it makes an
 # ordinary R plot.
 
-.hn_pen_palette <- c("#000001", "#000002", "#000003", "#000004",
-                     "#2297E6", "#28E2E5", "#CD0BBC", "#F5C710")
+.hn_pen_palette <- c("#000001", "#000002", "#000003", "#000004",   # the pens; then R's own 5..8
+                     "#28E2E5", "#CD0BBC", "#F5C710", "gray62")
 .hn_pen_par <- list(las = 1, mgp = c(2.3, 0.6, 0), tcl = -0.35, mar = c(2.6, 3.6, 2, 1.5))
 .hn_plot_state <- new.env()
 .hn_plot_state$on <- FALSE
@@ -29,18 +29,28 @@
 # plot's coordinate system; x0..y1 are the SVG coordinates of the plot
 # region's left, right, bottom and top edges (for dragging on the plot).
 .hn_plot <- function(code, env, width = 6, height = 4) {
+  .hn_draw(function() eval(parse(text = code, keep.source = FALSE), env), width, height)
+}
+
+# Calls draw() with a fresh SVG device (pen palette, hand-drawn axes); the
+# device that was current before stays current afterwards (refresh() draws
+# frames while a plot scope's own device is open).
+.hn_draw <- function(draw, width = 6, height = 4) {
+  before <- grDevices::dev.cur()
   svg <- svglite::svgstring(width = width, height = height, bg = "transparent",
                             standalone = TRUE, fix_text_size = FALSE)
   dev <- grDevices::dev.cur()
   old_palette <- grDevices::palette(.hn_pen_palette)
+  was_on <- .hn_plot_state$on
   .hn_plot_state$on <- TRUE
   on.exit({
-    .hn_plot_state$on <- FALSE
+    .hn_plot_state$on <- was_on
     grDevices::palette(old_palette)
     if (dev %in% grDevices::dev.list()) grDevices::dev.off(dev)
+    if (before > 1 && before %in% grDevices::dev.list()) grDevices::dev.set(before)
   })
   graphics::par(.hn_pen_par)
-  eval(parse(text = code, keep.source = FALSE), env)
+  draw()
   coords <- c(graphics::par("usr"), graphics::par("xlog"), graphics::par("ylog"),
               graphics::grconvertX(c(0, 1), "npc", "device"),
               graphics::grconvertY(c(0, 1), "npc", "device"))
