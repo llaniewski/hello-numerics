@@ -157,15 +157,30 @@ code.hn-slider-value.hn-q-pen3 { color: var(--hn-pen3); }
 
 /* Loading animation (lib/js/live/loader.js): above the page title until R
    and the page's packages are loaded and its .preload scopes have run */
-.hn-loader { margin: 0.5rem auto 2.5rem; text-align: center; }
-.hn-loader svg { width: min(300px, 100%); height: auto; display: block; margin: 0 auto; overflow: visible; }
-.hn-loader-board { fill: #2f3f37; stroke: #8a6a45; stroke-width: 5px; }
-.hn-loader-tray { stroke: #8a6a45; stroke-width: 4px; stroke-linecap: round; }
-.hn-loader-chalk { fill: none; stroke: #f4f0e6; stroke-width: 3.5px; stroke-linecap: round; stroke-linejoin: round; }
-.hn-loader-guy { fill: none; stroke: var(--hn-pen1); stroke-width: 5px; stroke-linecap: round; stroke-linejoin: round; }
-.hn-loader-guy .hn-loader-hand { fill: #f4f0e6; stroke: none; }
-.hn-loader-status { margin: 0.5rem 0 0; color: var(--hn-pen0); opacity: 0.7; font-size: 0.95rem; }
-body.quarto-dark .hn-loader-board { fill: #1f2a25; stroke: #6f5638; }
-body.quarto-dark .hn-loader-tray { stroke: #6f5638; }
+.hn-loader {
+  display: flex; align-items: center; justify-content: center; gap: 1.25rem;
+  margin: 0.5rem auto 2.5rem;
+}
+.hn-loader svg { width: 100px; flex: none; height: auto; overflow: visible; }
+.hn-loader-guy, .hn-loader-pen, .hn-loader-line path {
+  fill: none; stroke-linecap: round; stroke-linejoin: round;
+}
+.hn-loader-guy { stroke: var(--hn-pen1); stroke-width: 5px; }
+.hn-loader-pen { stroke: var(--hn-pen0); stroke-width: 4px; }
+.hn-loader-line path { stroke: var(--hn-pen3); stroke-width: 3.5px; stroke-linecap: butt; }   /* butt: no darker dots where pieces meet */
+.hn-loader-line path:last-child { stroke-linecap: round; }
+.hn-loader-text { min-width: 0; }
+.hn-loader-title { font-size: clamp(1.6rem, 6vw, 2.3rem); font-weight: 600; line-height: 1.2; color: var(--hn-pen0); }
+.hn-loader-log {
+  margin: 0.6rem 0 0; padding: 0; background: none; border: none; overflow: visible;
+  font-family: SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 0.78rem; line-height: 1.5; color: var(--hn-pen0); opacity: 0.55;
+  white-space: pre; min-height: 4.5em;
+}
+.hn-loader-log span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.hn-loader-log span:not(.hn-loader-now) { opacity: 0.6; }
+.hn-loader-now::after { content: "▌"; margin-left: 0.15em; animation: hn-blink 1s steps(1) infinite; }
+@keyframes hn-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hn-loader-now::after { animation: none; } }
 /* while it scrolls itself away, Quarto's header stays (it hides on scrolling down) */
 html.hn-loader-leaving header.headroom--unpinned { transform: translateY(0%); }
