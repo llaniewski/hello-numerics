@@ -27,7 +27,8 @@ svg.hn-figure {
   display: block;
   margin: 0.5rem auto;
   overflow: visible;
-  touch-action: none;           /* dragging must not scroll the page on phones */
+  /* no touch-action here: on phones the page scrolls through figures; only
+     the interactive parts (drag handles, drawing boards) take the touch */
   -webkit-user-select: none;
   user-select: none;
 }
@@ -46,7 +47,7 @@ svg.hn-figure {
   50%  { transform: scale(1);   opacity: 0.25; }
   100% { transform: scale(0.7); opacity: 0.5; }
 }
-.hn-pickers > g { cursor: grab; }
+.hn-pickers > g { cursor: grab; touch-action: none; }   /* dragging must not scroll the page */
 .hn-pickers > g > circle {
   fill: var(--hn-pick);
   animation: hn-pulse 2s infinite;
