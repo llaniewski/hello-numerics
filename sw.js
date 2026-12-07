@@ -4,7 +4,7 @@
 // 1. Cross-origin isolation: adds COOP/COEP headers to every response, so
 //    pages are crossOriginIsolated (webR's faster channel, SharedArrayBuffer)
 //    also on hosts that cannot set headers (GitHub Pages).
-// 2. Stop flags for long runs: refresh() in R asks, with a synchronous request
+// 2. Stop flags for running code: refresh() in R asks, with a synchronous request
 //    from webR's worker, whether its run should stop:
 //      GET <root>/__hn/ctl?run=<id>   ->   "1" (stop) or "0"
 //    The page sets flags with postMessage({ type: "hn-flag", run, value }).

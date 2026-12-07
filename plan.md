@@ -187,6 +187,17 @@ Spikes (2026-12-06): R -> page messages (`BroadcastChannel` from `webr::eval_js`
 - [x] **5c.6 Page** `demos/iterative.qmd`: the author's course script (metnum_skrypt02, Polish) translated, with live and long-running parts.
 - [x] **5c.7 Tests and docs.**
 
+## Phase 5d: Running in view, tags and `uses` (`demos/iterative.qmd`)
+
+Goal: no special treatment of code that calls `refresh()`. The author says in the `.qmd` what runs in view and what a summary collects; "Full code" stays as small as possible.
+
+- [x] **5d.1 `run="visible"`** decides running in view (not `refresh()` calls). `refresh()` works in any scope: frames, and stopping when the data a run depends on change (stop flag, not webR's `interrupt()`).
+- [x] **5d.2 Tags and `uses="#id .tag"`**: the scope runs after one of the used scopes finishes (again after each), and its "Full code" includes theirs. Default "Full code": the scope and the scopes around it only.
+- [x] **5d.3 Helper blocks** (`.helper`): in "Full code" only when their functions are called there.
+- [x] **5d.4 Page**: `Pdiagonal` (`Diagonal(x = diag(S))`, fast solves), `Ptriangular`, `invS`; explanations (inverse, eigenvalues, lake) in leaf scopes, solvers tagged `.solver`, summary `uses=".solver"`; `#spd-only` and the β equation inside `#run-spd` (β was read from a scope where it did not exist).
+- [x] **5d.5 Data by `download.file()`** with the book's URL, rebased to where the book is served (browser) or to the project (PDF).
+- [x] **5d.6 Tests and docs**: the browser check runs the `run="visible"` scopes, and checks that "Full code" has the used scopes and only the helpers it calls.
+
 ## Phase 6: Later (not part of this migration)
 
 - [ ] Write the content chapters (math → iterative methods → FDM → FEM → FVM → LBM).
@@ -224,3 +235,4 @@ Spikes (2026-12-06): R -> page messages (`BroadcastChannel` from `webr::eval_js`
 | 2026-12-01 | Content | Mesh helpers moved to `lib/js/kit/mesh.js`; figure `mesh-view` repeats the mesh above the sliders (nested inside the drawing figure's scope); status line placed before a scope's first heading or nested scope. |
 | 2026-12-06 | 5b | R plots in pen style: `lib/R/plot.R` (svglite device, pen palette, hand-drawn axes, log ticks, titles at arrow tips), `lib/js/kit/rplot.js`, figure `rplot` (`.live .plot`, dragging with `drag=`), PDF snapshots, demo page, R and browser tests. |
 | 2026-12-06 | 5c | Long runs with `refresh()`: service worker `sw.js` (isolation + stop flags), frames through a BroadcastChannel, visibility scheduling and preemption, `run="visible"`, data files, PDF evaluation in page order, `demos/iterative.qmd` (the author's course script, translated), browser check of long runs. |
+| 2026-12-07 | 5d | `run="visible"` instead of long runs detected from `refresh()`; stopping on data changes in any scope; tags, `uses`, `.helper` blocks; site-url rebasing for `download.file()`; iterative page restructured (`Pdiagonal`, `Ptriangular`, `invS`). |

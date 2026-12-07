@@ -36,6 +36,14 @@
 --   block to keep it out (shown, never run).
 -- - Packages are found from library() calls and installed in the browser.
 -- - Each shown block gets a "Full code" button (enclosing scopes' code + its own).
+--   ```{.r .hidden .helper}: a block of helper functions, in "Full code" only
+--   when the code there calls one of them.
+-- - run="visible": the scope runs when it is in view, and is stopped (by
+--   refresh() in its code) when it leaves.
+-- - Classes on a scope (e.g. `.solver`) are tags, for `uses`.
+-- - uses="#id .tag": the scope shows results that those scopes collect (with
+--   `<<-`): it runs once one of them has finished, and again after each one;
+--   its "Full code" includes their code.
 --
 -- PDF (and other non-HTML formats): the scopes are evaluated in native R
 -- (lib/R/static.R, with the same nesting as in the browser), equations are
@@ -85,9 +93,11 @@ local function convert(blocks)
   for _, block in ipairs(blocks) do
     if is_live_code(block) then
       local hidden = block.classes:includes("hidden")
-      block.classes = block.classes:filter(function(c) return c ~= "hidden" end)
+      local helper = block.classes:includes("helper")
+      block.classes = block.classes:filter(function(c) return c ~= "hidden" and c ~= "helper" end)
       local classes = { "hn-live-code" }
       if hidden then table.insert(classes, "hn-live-hidden") end
+      if helper then table.insert(classes, "hn-live-helper") end
       out:insert(pandoc.Div({ block }, pandoc.Attr("", classes)))
     elseif block.t == "Para" and live_equation(block) then
       local math = live_equation(block)
@@ -180,8 +190,11 @@ function Pandoc(doc)
   if not quarto.doc.is_format("html") then return static_page(doc) end
   if not used then return nil end
   local page = (quarto.project.offset or ".") .. "/lib/js/live/page.js"
+  -- site-url: strings in the code that start with it are rebased to where
+  -- the book is served (page.js)
   doc.blocks:insert(pandoc.RawBlock("html", string.format(
-    '<script type="module">import { mountPage } from "%s"; mountPage();</script>', page)))
+    '<script type="module">import { mountPage } from "%s"; mountPage({ siteUrl: %s });</script>',
+    page, pandoc.json.encode(site_url(doc)))))
   return doc
 end
 
@@ -277,6 +290,13 @@ local function run(cmd, args, input)
   return pandoc.system.with_working_directory(ROOT, function()
     return pandoc.pipe(cmd, args, input)
   end)
+end
+
+-- The book's site-url ("" if none)
+function site_url(doc)
+  local site = doc.meta.book and doc.meta.book["site-url"] and pandoc.utils.stringify(doc.meta.book["site-url"]) or ""
+  if site ~= "" and not site:match("/$") then site = site .. "/" end
+  return site
 end
 
 static_page = function(doc)
@@ -414,7 +434,8 @@ static_page = function(doc)
     "source(" .. r_string(ROOT .. "/lib/R/tex.R") .. ")",
     "source(" .. r_string(ROOT .. "/lib/R/plot.R") .. ")",
     "source(" .. r_string(ROOT .. "/lib/R/static.R") .. ")",
-    "res <- hn_static_page(list(\n" .. table.concat(calls, ",\n") .. "\n))",
+    "res <- hn_static_page(list(\n" .. table.concat(calls, ",\n") .. "\n), site = " ..
+      r_string(site_url(doc)) .. ", local = " .. r_string("file://" .. ROOT .. "/") .. ")",
     "cat(jsonlite::toJSON(res, digits = NA, null = 'null'))",
   }, "\n")
   local all = pandoc.json.decode(run("Rscript", { "-" }, script), false)
@@ -457,7 +478,7 @@ static_page = function(doc)
 
   -- 5. Rewrite the page: figures, shown code, filled equations, a link to
   --    the interactive version; no hidden code, no sliders
-  local site = doc.meta.book and doc.meta.book["site-url"] and pandoc.utils.stringify(doc.meta.book["site-url"])
+  local site = site_url(doc) ~= "" and site_url(doc) or nil
   local si = 0
   local function rewrite(blocks, current)
     local out = pandoc.List()
@@ -499,7 +520,7 @@ static_page = function(doc)
         current.code_i = current.code_i + 1
         if not current.hidden[current.code_i] then
           if current.shown then b.text = current.shown[current.code_i] end
-          b.classes = b.classes:filter(function(c) return c ~= "hidden" end)
+          b.classes = b.classes:filter(function(c) return c ~= "hidden" and c ~= "helper" end)
           out:insert(b)
         end
       elseif current and b.t == "Para" and live_equation(b) then

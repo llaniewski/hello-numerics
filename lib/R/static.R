@@ -13,18 +13,23 @@ refresh <- function(plot) invisible(NULL)
 #   list(chain, dir, outputs, templates, plot)                    a separate
 #     evaluation of a scope with its enclosing scopes' code (pdf-states).
 # dir: the working directory (the page's folder, for data files).
+# site, local: URLs in the code that start with the book's site-url are read
+# from the project instead (e.g. download.file() of a data file: the PDF
+# builds without the network, and before the site is online).
 # Returns one entry per task: NULL, or list(outputs, tex, plot).
-hn_static_page <- function(tasks) {
+hn_static_page <- function(tasks, site = "", local = "") {
+  rebase <- function(code) if (nzchar(site)) gsub(site, local, code, fixed = TRUE) else code
   envs <- new.env()
   lapply(tasks, function(t) {
     old <- setwd(t$dir)
     on.exit(setwd(old))
-    if (!is.null(t$chain)) return(hn_static(t$chain, t$outputs, t$templates, t$plot))
+    if (!is.null(t$chain)) return(hn_static(rebase(t$chain), t$outputs, t$templates, t$plot))
     parent <- if (nzchar(t$parent)) get(t$parent, envir = envs) else globalenv()
     env <- new.env(parent = parent)
     assign(t$id, env, envir = envs)
-    drawn <- if (!is.null(t$plot)) .hn_plot(t$code, env, t$plot[1], t$plot[2]) else {
-      eval(parse(text = t$code, keep.source = FALSE), env)
+    code <- rebase(t$code)
+    drawn <- if (!is.null(t$plot)) .hn_plot(code, env, t$plot[1], t$plot[2]) else {
+      eval(parse(text = code, keep.source = FALSE), env)
       NULL
     }
     if (isTRUE(t$read)) hn_static_read(env, t$outputs, t$templates, drawn)
