@@ -19,7 +19,7 @@ library(Matrix)
 
 ```{.r .hidden .helper}
 # Where a matrix has nonzero entries
-spy <- function(M, ...) {
+show.sparse <- function(M, ...) {
   ij <- which(as.matrix(M) != 0, arr.ind = TRUE)
   plot(ij[, 2], ij[, 1], pch = 15, cex = 0.3, ylim = c(nrow(M), 1), asp = 1,
        xlab = "column", ylab = "row", ...)
@@ -37,9 +37,9 @@ S <- Matrix(S, sparse = TRUE)
 
 We can show where it has nonzero entries:
 
-::: {.live .plot #spy-S height="5"}
+::: {.live .plot #show-sparse-S height="5"}
 ```r
-spy(S)
+show.sparse(S)
 ```
 :::
 
@@ -109,9 +109,9 @@ Although $S$ is sparse (it has few nonzero entries), its inverse $S^{-1}$ is ful
 invS <- solve(S)   # with one argument, solve() returns the inverse
 ```
 
-::: {.live .plot #spy-invS height="5"}
+::: {.live .plot #show-sparse-invS height="5"}
 ```r
-spy(invS)
+show.sparse(invS)
 ```
 
 $$
@@ -165,7 +165,7 @@ Note that the residual tells us how far we are from the solution, but practicall
 :::::: {.live #precond}
 ```{.r .hidden .helper}
 # Eigenvalues in the complex plane, with circles around 1
-plot.spectrum <- function(lam) {
+plot.eigenvals <- function(lam) {
   plot(lam + 0i, asp = 1, xlim = c(-1, 3), col = 2, xlab = "Re", ylab = "Im")
   a <- seq(0, 2 * pi, length.out = 200)
   for (d in seq(0.2, 1, 0.2)) lines(d * sin(a) + 1, d * cos(a), lty = 2, col = 8)
@@ -193,7 +193,7 @@ Compared with $S$, its eigenvalues are gathered around $1$. In the complex plane
 
 ::: {.live .plot #plane-jacobi}
 ```r
-plot.spectrum(lam)
+plot.eigenvals(lam)
 ```
 :::
 ::::
@@ -210,7 +210,7 @@ Such a matrix is also very easy to invert, and it gives a very decent distributi
 ::: {.live .plot #plane-gs}
 ```r
 lam <- eigen(solve(Ptriangular, S))$values
-plot.spectrum(lam)
+plot.eigenvals(lam)
 ```
 :::
 
@@ -241,7 +241,7 @@ delete.residuals <- function(name) resid[name] <<- NULL
 
 ```{.r .hidden .helper}
 # Eigenvalues of an iteration matrix, with the unit circle; outside: red
-plot.iteration <- function(lam) {
+plot.iteration.eigenvals <- function(lam) {
   plot(lam + 0i, asp = 1, xlim = c(-2, 2), col = ifelse(Mod(lam) < 1, 1, 2),
        xlab = "Re", ylab = "Im")
   a <- seq(0, 2 * pi, length.out = 200)
@@ -287,7 +287,7 @@ So the eigenvalues of $I-P^{-1}S$ outside the unit circle make it diverge:
 ::: {.live .plot #iteration-jacobi}
 ```r
 lam <- eigen(I - solve(Pdiagonal, S))$values
-plot.iteration(lam)
+plot.iteration.eigenvals(lam)
 ```
 :::
 
@@ -301,7 +301,7 @@ alpha <- 0.7
 ::: {.live .plot #iteration-relax}
 ```r
 lam <- eigen(I - alpha * solve(Pdiagonal, S))$values
-plot.iteration(lam)
+plot.iteration.eigenvals(lam)
 ```
 :::
 
@@ -343,7 +343,7 @@ alpha <- 1.5
 ::: {.live .plot #iteration-gs}
 ```r
 lam <- eigen(I - alpha * solve(Ptriangular, S))$values
-plot.iteration(lam)
+plot.iteration.eigenvals(lam)
 ```
 :::
 
