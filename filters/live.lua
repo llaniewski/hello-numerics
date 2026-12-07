@@ -433,6 +433,8 @@ static_page = function(doc)
   local script = table.concat({
     "source(" .. r_string(ROOT .. "/lib/R/tex.R") .. ")",
     "source(" .. r_string(ROOT .. "/lib/R/plot.R") .. ")",
+    "source(" .. r_string(ROOT .. "/lib/R/helpers.R") .. ")",
+    ".hn_helpers_attach_dir(" .. r_string(ROOT .. "/lib/R/helpers") .. ")",
     "source(" .. r_string(ROOT .. "/lib/R/static.R") .. ")",
     "res <- hn_static_page(list(\n" .. table.concat(calls, ",\n") .. "\n), site = " ..
       r_string(site_url(doc)) .. ", local = " .. r_string("file://" .. ROOT .. "/") .. ")",

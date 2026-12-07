@@ -17,40 +17,6 @@ A loop starts when you scroll to it, and its plot grows as it runs. If you scrol
 library(Matrix)
 ```
 
-```{.r .hidden .helper}
-# Where a matrix has nonzero entries, drawn as an equation: name = [ squares ].
-# Each nonzero entry is a square of `size` (0.7: 70%) of its cell.
-show.sparse <- function(M, name = deparse(substitute(M)), size = 0.7, col = 1, ...) {
-  n <- nrow(M); m <- ncol(M)
-  ij <- which(as.matrix(M) != 0, arr.ind = TRUE)
-  op <- par(mar = c(0.5, 0.5, 0.5, 0.5)); on.exit(par(op))
-  gap <- 0.3 + 0.02 * max(n, m)    # between the entries and the brackets
-  tick <- 0.25 + 0.03 * max(n, m)  # the brackets' horizontal ends
-  label <- paste(name, "=")
-  # room for the label: its width in inches, turned into matrix units
-  # (asp = 1: the scale is set by the tighter of the two directions)
-  yr <- n + 2 * gap
-  xr <- m + 2 * gap
-  for (k in 1:3) {
-    s <- max(xr / par("pin")[1], yr / par("pin")[2])   # units per inch
-    lw <- strwidth(label, units = "inches") * s
-    xr <- m + 2 * gap + lw * 1.5
-  }
-  plot.new()
-  plot.window(xlim = c(m + 0.5 + gap - xr, m + 0.5 + gap), ylim = c(0.5 - gap, n + 0.5 + gap), asp = 1)
-  y <- n + 1 - ij[, 1]   # row 1 at the top
-  h <- size / 2
-  rect(ij[, 2] - h, y - h, ij[, 2] + h, y + h, col = col, border = NA, ...)
-  bracket <- function(x, dir) {
-    lines(x + dir * c(tick, 0, 0, tick), c(0.5 - gap, 0.5 - gap, n + 0.5 + gap, n + 0.5 + gap))
-  }
-  bracket(0.5 - gap, 1)
-  bracket(m + 0.5 + gap, -1)
-  text(0.5 - gap - lw * 0.3, (n + 1) / 2, label, adj = c(1, 0.5))
-  invisible(NULL)
-}
-```
-
 Let us first download the stiffness matrix and read it:
 
 ```r
@@ -188,15 +154,6 @@ This vector is called the **residual**. To measure it with one number, we usuall
 Note that the residual tells us how far we are from the solution, but practically nothing about the direction we should go. We are at $x$ and want to be at $S^{-1}F$, but the direction we know is not $S^{-1}F - x$, only $F - Sx$. To know where to go, we need some approximation of $S^{-1}$. Such an approximation is called a **preconditioner**. We usually say that we construct $P \simeq S$, so that $P^{-1} \simeq S^{-1}$, but it is better to think of the preconditioner as the operator $P^{-1}$, because that is all a program ever applies. The simplest example is the inverse of the diagonal of the matrix (the Jacobi preconditioner):
 
 :::::: {.live #precond}
-```{.r .hidden .helper}
-# Eigenvalues in the complex plane, with circles around 1
-plot.eigenvals <- function(lam) {
-  plot(lam + 0i, asp = 1, xlim = c(-1, 3), col = 2, xlab = "Re", ylab = "Im")
-  a <- seq(0, 2 * pi, length.out = 200)
-  for (d in seq(0.2, 1, 0.2)) lines(d * sin(a) + 1, d * cos(a), lty = 2, col = 8)
-}
-```
-
 ```r
 Pdiagonal <- Diagonal(x = diag(S))
 ```
@@ -262,16 +219,6 @@ draw.residuals <- function(name = names(resid)) {
   legend("topright", names(h), col = seq_along(h), lty = 1, bty = "n")
 }
 delete.residuals <- function(name) resid[name] <<- NULL
-```
-
-```{.r .hidden .helper}
-# Eigenvalues of an iteration matrix, with the unit circle; outside: red
-plot.iteration.eigenvals <- function(lam) {
-  plot(lam + 0i, asp = 1, xlim = c(-2, 2), col = ifelse(Mod(lam) < 1, 1, 2),
-       xlab = "Re", ylab = "Im")
-  a <- seq(0, 2 * pi, length.out = 200)
-  lines(sin(a), cos(a), lty = 2, col = 8)
-}
 ```
 
 All the methods below start from zero, and stop when the residual is below $10^{-6}$, grows above $10^9$, or after this many iterations:

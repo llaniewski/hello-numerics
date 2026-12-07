@@ -1,0 +1,5 @@
+# The book's helper files (lib/R/helpers/), loaded in this order on every
+# page, in webR and in the PDF build. tests/testthat/test-helpers.R checks
+# that this list matches the folder.
+matrices.R
+eigenvals.R
