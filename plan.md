@@ -198,6 +198,15 @@ Goal: no special treatment of code that calls `refresh()`. The author says in th
 - [x] **5d.5 Data by `download.file()`** with the book's URL, rebased to where the book is served (browser) or to the project (PDF).
 - [x] **5d.6 Tests and docs**: the browser check runs the `run="visible"` scopes, and checks that "Full code" has the used scopes and only the helpers it calls.
 
+## Phase 5e: Loading time and loading experience
+
+Goal: know where a page's loading time goes, and show something friendly while it lasts.
+
+- [x] **5e.1 Measured** (headless, fast network): webR 1.5 s; each package install costs the repository index (`available.packages()`, 1.5 MB: 1.8 s the first time, 0.6 s after); loading in R: `library(Matrix)` 2.1 s (0.6 s natively), svglite 1.25 s; svglite pulls `stringi` (14 MB download). `webR.interrupt()` stops plain R loops within ~2 ms (cross-origin isolated).
+- [ ] **5e.2 Packages without the index**: mount the pinned package images (from `renv.lock`, dependencies listed at build time) directly, or one image of our own: 0.15 s instead of ~2 s for Matrix + RTriangle, 0.6–1 s instead of 1.75 s for svglite. Not done yet.
+- [ ] **5e.3 One persistent webR** (content swapped on navigation): saves webR's start and the packages' loading on every page after the first; needs cleanup of R state between pages and redoing Quarto's per-page setup (anchors, cross-reference previews, table of contents). Not done yet.
+- [x] **5e.4 Loading animation** (`lib/js/live/loader.js`) until R, the packages and the `.preload` scopes are ready; then the page scrolls to the title and the animation is removed. The reader's place is kept on reload/back.
+
 ## Phase 6: Later (not part of this migration)
 
 - [ ] Write the content chapters (math → iterative methods → FDM → FEM → FVM → LBM).
@@ -238,3 +247,4 @@ Goal: no special treatment of code that calls `refresh()`. The author says in th
 | 2026-12-07 | 5d | `run="visible"` instead of long runs detected from `refresh()`; stopping on data changes in any scope; tags, `uses`, `.helper` blocks; site-url rebasing for `download.file()`; iterative page restructured (`Pdiagonal`, `Ptriangular`, `invS`). |
 | 2026-12-07 | 5d | `lib/R/matrix-fast.R`: faster plain `dgeMatrix` arithmetic in webR (same results, checked with `identical()` in `tests/testthat/test-matrix-fast.R`); iterative page runs 4–7× faster. |
 | 2026-12-07 | 5d | Book helpers in `lib/R/helpers/` (`show.sparse`, `plot.eigenvals`, `plot.iteration.eigenvals`), loaded on every page; "Full code" includes the helpers it calls, per function. `show.sparse()` draws `name = [ entries ]`. |
+| 2026-12-07 | 5e | Loading: measured where the time goes (webR 1.5 s; package index ~0.6–1.8 s per install; `library(Matrix)` 2.1 s, svglite 1.25 s; `stringi` 14 MB); preinstalled images and a single-page site evaluated, not done yet. Loading animation (`lib/js/live/loader.js`) and `.preload` scopes. |

@@ -41,6 +41,10 @@
 -- - run="visible": the scope runs when it is in view, and is stopped (by
 --   refresh() in its code) when it leaves.
 -- - Classes on a scope (e.g. `.solver`) are tags, for `uses`.
+-- - `.preload` on a scope: it runs while the page shows its loading
+--   animation (lib/js/live/loader.js), in an R call of its own, before the
+--   scopes inside it. For the expensive start: downloads, library() calls.
+--   The animation also waits for R and for every package the page needs.
 -- - uses="#id .tag": the scope shows results that those scopes collect (with
 --   `<<-`): it runs once one of them has finished, and again after each one;
 --   its "Full code" includes their code.
@@ -195,6 +199,14 @@ function Pandoc(doc)
   doc.blocks:insert(pandoc.RawBlock("html", string.format(
     '<script type="module">import { mountPage } from "%s"; mountPage({ siteUrl: %s });</script>',
     page, pandoc.json.encode(site_url(doc)))))
+  -- The loading animation (lib/js/live/loader.js), inlined at the start of
+  -- the content so that it runs while the page is parsed
+  local path = quarto.utils.resolve_path("../lib/js/live/loader.js")
+  local f = io.open(path, "r")
+  if not f then error("live.lua: cannot read " .. path) end
+  local loader = f:read("a")
+  f:close()
+  doc.blocks:insert(1, pandoc.RawBlock("html", "<script>\n" .. loader .. "</script>"))
   return doc
 end
 

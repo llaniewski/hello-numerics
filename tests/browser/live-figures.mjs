@@ -211,6 +211,13 @@ try {
     tab.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
     await tab.goto(base + page + "?debug");
     await tab.waitForFunction(() => window.hnLive, null, { timeout: 60000 });
+    // the loading animation: there until R, the packages and the .preload
+    // scopes are ready, then gone, with the title back at the top of the page
+    check(await tab.evaluate(() => !!window.hnLoader), "loading animation shown");
+    await tab.evaluate(() => window.hnLive.loaded);
+    await tab.waitForFunction(() => !document.querySelector(".hn-loader"), null, { timeout: 5000 }).catch(() => {});
+    const top = await tab.evaluate(() => ({ y: window.scrollY, gone: !document.querySelector(".hn-loader") }));
+    check(top.gone && top.y === 0, `loading animation removed after ${((await tab.evaluate(() => window.hnLive.stats.loadedMs)) / 1000).toFixed(1)} s, page at the top (scrollY ${top.y})`);
     await tab.evaluate(() => window.hnLive.idle());
     const stats = () => tab.evaluate(() => ({ ...window.hnLive.stats }));
     console.log(`  webR + R helpers loaded in ${((await stats()).initMs / 1000).toFixed(1)} s`);

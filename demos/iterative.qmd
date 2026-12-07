@@ -12,7 +12,7 @@ A loop starts when you scroll to it, and its plot grows as it runs. If you scrol
 :::
 :::
 
-::::::::: {.live #beam}
+::::::::: {.live .preload #beam}
 ```{.r .hidden}
 library(Matrix)
 ```
