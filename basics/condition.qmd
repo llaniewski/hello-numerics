@@ -35,18 +35,18 @@ draw.vector <- function(v, ...) arrows(0, 0, v[1], v[2], length = 0.1, angle = 2
 
 ## Error and residual {#sec-error-residual}
 
-Let $x$ be the exact solution of $Ax = b$, and $\tilde x$ our approximation. We define
+Let $x$ be the exact solution of $Ax = b$, and $\tilde x$ our approximation. We define the error $e$ and the residual $r$:
 
 $$
-e = x - \tilde x \quad\text{(the error)},
+e = x - \tilde x,
 \qquad
-r = b - A\tilde x \quad\text{(the residual)}.
+r = b - A\tilde x .
 $$
 
 The two are closely related: since $b = Ax$,
 
 $$
-r = b - A\tilde x = Ax - A\tilde x = A e.
+r = Ax - A\tilde x = A e .
 $$ {#eq-residual-error}
 
 So the residual is the error, multiplied by $A$. If $A$ were the identity matrix, the two would be the same, and the residual would tell us everything. In general, $A$ stretches some vectors more than others, and this is where the trouble starts.
@@ -83,9 +83,17 @@ points(xt1, xt2, pch = 16, col = 2)
 
 $$
 A = \mat{ {{A|3}} }, \qquad
-\tilde x = \mat{ {{xt|3}} }, \qquad
-\|e\| = {{ne|3}}, \qquad
-\|r\| = {{nr|3}}
+\tilde x = \mat{ {{xt|3}} }
+$$
+
+$$
+\|r\| = {{nr|3}}, \qquad \|e\| = {{ne|3}}
+$$
+
+$$
+\frac{\|r\|}{\lambda_{\max}} = {{nr / max(lam)|3}}
+\;\le\; \|e\| \;\le\;
+\frac{\|r\|}{\lambda_{\min}} = {{nr / min(lam)|3}}
 $$
 :::
 
@@ -93,9 +101,9 @@ The ellipse touches the circle from both sides: its longest half-axis is $\|r\|/
 
 $$
 \frac{\|r\|}{\lambda_{\max}} \le \|e\| \le \frac{\|r\|}{\lambda_{\min}}
-\qquad\qquad
-{{nr / max(lam)|3}} \le {{ne|3}} \le {{nr / min(lam)|3}}
 $$ {#eq-error-bounds}
+
+The last equation under the figure shows these bounds for the current $\tilde x$.
 
 ::: {.live-slider input="a" min="0" max="0.98" step="0.02" color="pen1"}
 The off-diagonal entry $a$ of $A$
@@ -116,10 +124,14 @@ Every $\lambda_i^2$ is between $\lambda_{\min}^2$ and $\lambda_{\max}^2$ (for a 
 $$
 \frac{1}{\kappa}\,\frac{\|r\|}{\|b\|}
 \;\le\; \frac{\|e\|}{\|x\|} \;\le\;
-\kappa\,\frac{\|r\|}{\|b\|},
-\qquad\text{where}\quad
-\kappa = \frac{\lambda_{\max}}{\lambda_{\min}} .
+\kappa\,\frac{\|r\|}{\|b\|}
 $$ {#eq-relative-bounds}
+
+where
+
+$$
+\kappa = \frac{\lambda_{\max}}{\lambda_{\min}} .
+$$ {#eq-condition-number}
 
 The number $\kappa$ is the **condition number** of $A$. It is never less than 1. When it is close to 1, the relative residual is a good measure of the relative error. When it is large, a small residual guarantees very little. For the matrix above:
 
@@ -186,11 +198,13 @@ draw.convergence(err, lower, upper)
 ```
 
 $$
-i = {{i}}: \qquad
+i = {{i}}, \qquad \kappa = {{max(lam) / min(lam)|3}}, \qquad \|e\| = {{err[i]|3}}
+$$
+
+$$
 \frac{\|r\|}{\lambda_{\max}} = {{lower[i]|3}}
-\;\le\; \|e\| = {{err[i]|3}} \;\le\;
-\frac{\|r\|}{\lambda_{\min}} = {{upper[i]|3}},
-\qquad \kappa = {{max(lam) / min(lam)|3}}
+\;\le\; \|e\| \;\le\;
+\frac{\|r\|}{\lambda_{\min}} = {{upper[i]|3}}
 $$
 :::
 
@@ -236,10 +250,13 @@ draw.vector(Av, col = 2)
 ```
 
 $$
+\frac{\|Av\|}{\|v\|} = {{sqrt(sum(Av^2)) / nv|3}}, \qquad \kappa = {{max(lam) / min(lam)|3}}
+$$
+
+$$
 \lambda_{\min} = {{min(lam)|3}} \;\le\;
-\frac{\|Av\|}{\|v\|} = {{sqrt(sum(Av^2)) / nv|3}}
-\;\le\; \lambda_{\max} = {{max(lam)|3}},
-\qquad \kappa = {{max(lam) / min(lam)|3}}
+\frac{\|Av\|}{\|v\|}
+\;\le\; \lambda_{\max} = {{max(lam)|3}}
 $$
 :::
 
@@ -311,7 +328,10 @@ legend("bottom", c("v.min", "v.max"), col = c(2, 4), lty = 1, lwd = c(2, 1),
 
 $$
 \lambda_{\min} = {{min(lam)|3}}, \qquad
-\lambda_{\max} = {{max(lam)|3}}, \qquad
+\lambda_{\max} = {{max(lam)|3}}
+$$
+
+$$
 \kappa = {{max(lam) / min(lam)|3}}
 $$
 :::
@@ -346,7 +366,10 @@ Conductivity of the middle third: $10^p$
 
 $$
 \lambda_{\max} \approx \frac{4}{h}, \qquad
-\lambda_{\min} \approx \pi^2 h, \qquad
+\lambda_{\min} \approx \pi^2 h,
+$$
+
+$$
 \kappa \approx \frac{4}{\pi^2 h^2} = \frac{4 n^2}{\pi^2} .
 $$
 
