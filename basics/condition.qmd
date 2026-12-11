@@ -1,0 +1,369 @@
+---
+title: "Condition number"
+engine: markdown
+---
+
+When we solve a linear system $Ax = b$ numerically, we almost never get the exact solution. We get an approximation $\tilde x$, and we would like to know how far it is from $x$. That distance, the **error**, is exactly what we cannot compute: we would need $x$ for it. What we can compute is how badly $\tilde x$ fails to satisfy the equations, the **residual**. This page is about how much the residual tells us about the error. The answer is one number, the **condition number** of the matrix $A$.
+
+::: {.content-visible when-format="html"}
+::: {.callout-tip}
+## How to use the figures
+Drag the handles (the pulsing circles) and move the sliders. The R code under each figure is **exactly the code that runs** in your browser to compute what you see. The **Full code** button on a snippet gives everything needed to run it in your own R.
+:::
+:::
+
+:::::::::: {.live #condition}
+```{.r .hidden .helper}
+# All points center + M u, for u on the unit circle
+draw.ellipse <- function(center, M, ...) {
+  a <- seq(0, 2 * pi, length.out = 200)
+  p <- M %*% rbind(cos(a), sin(a))
+  lines(center[1] + p[1, ], center[2] + p[2, ], ...)
+}
+# Each row of A x = b is a line in the plane
+draw.equations <- function(A, b, ...) {
+  t <- c(-100, 100)
+  for (i in 1:nrow(A)) {
+    p <- b[i] * A[i, ] / sum(A[i, ]^2)   # the point of the line closest to 0
+    d <- c(-A[i, 2], A[i, 1])            # the direction of the line
+    lines(p[1] + t * d[1], p[2] + t * d[2], ...)
+  }
+}
+# An arrow from 0 to v
+draw.vector <- function(v, ...) arrows(0, 0, v[1], v[2], length = 0.1, angle = 20, ...)
+```
+
+## Error and residual {#sec-error-residual}
+
+Let $x$ be the exact solution of $Ax = b$, and $\tilde x$ our approximation. We define
+
+$$
+e = x - \tilde x \quad\text{(the error)},
+\qquad
+r = b - A\tilde x \quad\text{(the residual)}.
+$$
+
+The two are closely related: since $b = Ax$,
+
+$$
+r = b - A\tilde x = Ax - A\tilde x = A e.
+$$ {#eq-residual-error}
+
+So the residual is the error, multiplied by $A$. If $A$ were the identity matrix, the two would be the same, and the residual would tell us everything. In general, $A$ stretches some vectors more than others, and this is where the trouble starts.
+
+Let us take a $2\times 2$ system, so that we can draw it. Each of the two equations is a line in the plane, and the solution is where the lines cross:
+
+::::::: {.live #plane}
+```r
+a <- 0.6
+A <- matrix(c(1, a, a, 1), 2, 2)
+b <- c(1, 1)
+x <- solve(A, b)                 # the exact solution
+lam <- eigen(A)$values           # the eigenvalues of A
+```
+
+Drag the approximation $\tilde x$ around. All points with the same error $\|e\|$ lie on a circle around $x$ (teal). All points with the same residual $\|r\|$ lie on an ellipse (red): by @eq-residual-error, they are $\tilde x = x - A^{-1}r$ for all $r$ of the same length.
+
+::: {.live .plot #plane-error drag="xt1:xt2" height="5"}
+```r
+xt1 <- 1.5; xt2 <- 0.3           # the approximation
+xt <- c(xt1, xt2)
+e <- x - xt                      # the error
+r <- b - A %*% xt                # the residual
+ne <- sqrt(sum(e^2))             # their lengths
+nr <- sqrt(sum(r^2))
+plot(NA, xlim = c(-1, 2.5), ylim = c(-1, 2.5), asp = 1,
+     xlab = "x1", ylab = "x2")
+draw.equations(A, b, col = 8)
+draw.ellipse(x, ne * diag(2), col = 3)     # same error
+draw.ellipse(x, nr * solve(A), col = 2)    # same residual
+points(x[1], x[2], pch = 16)
+points(xt1, xt2, pch = 16, col = 2)
+```
+
+$$
+A = \mat{ {{A|3}} }, \qquad
+\tilde x = \mat{ {{xt|3}} }, \qquad
+\|e\| = {{ne|3}}, \qquad
+\|r\| = {{nr|3}}
+$$
+:::
+
+The ellipse touches the circle from both sides: its longest half-axis is $\|r\|/\lambda_{\min}$, and its shortest is $\|r\|/\lambda_{\max}$, where $\lambda_{\min}$ and $\lambda_{\max}$ are the smallest and the largest eigenvalue of $A$. Wherever you put $\tilde x$, the error is between the two:
+
+$$
+\frac{\|r\|}{\lambda_{\max}} \le \|e\| \le \frac{\|r\|}{\lambda_{\min}}
+\qquad\qquad
+{{nr / max(lam)|3}} \le {{ne|3}} \le {{nr / min(lam)|3}}
+$$ {#eq-error-bounds}
+
+::: {.live-slider input="a" min="0" max="0.98" step="0.02" color="pen1"}
+The off-diagonal entry $a$ of $A$
+:::
+
+Now move the slider towards $a = 1$. The two lines get closer to parallel, the ellipse gets long and thin, and the two bounds move apart. Along the long axis of the ellipse, the approximation can be very far from the solution while the residual stays small.
+
+### Why the bounds hold {#sec-why-bounds}
+
+Here $A$ is symmetric, so it has real eigenvalues $\lambda_i$ and orthonormal eigenvectors $v_i$, with $A v_i = \lambda_i v_i$. Write the error in this basis, $e = \sum_i c_i v_i$. Then $r = Ae = \sum_i \lambda_i c_i v_i$, and
+
+$$
+\|e\|^2 = \sum_i c_i^2, \qquad \|r\|^2 = \sum_i \lambda_i^2 c_i^2 .
+$$
+
+Every $\lambda_i^2$ is between $\lambda_{\min}^2$ and $\lambda_{\max}^2$ (for a positive definite $A$; in general, take the eigenvalues' absolute values), so $\lambda_{\min}\|e\| \le \|r\| \le \lambda_{\max}\|e\|$, which is @eq-error-bounds. The same holds for the solution and the right-hand side, $\lambda_{\min}\|x\| \le \|b\| \le \lambda_{\max}\|x\|$, as $b = Ax$. Dividing one by the other gives the bounds on the **relative** error:
+
+$$
+\frac{1}{\kappa}\,\frac{\|r\|}{\|b\|}
+\;\le\; \frac{\|e\|}{\|x\|} \;\le\;
+\kappa\,\frac{\|r\|}{\|b\|},
+\qquad\text{where}\quad
+\kappa = \frac{\lambda_{\max}}{\lambda_{\min}} .
+$$ {#eq-relative-bounds}
+
+The number $\kappa$ is the **condition number** of $A$. It is never less than 1. When it is close to 1, the relative residual is a good measure of the relative error. When it is large, a small residual guarantees very little. For the matrix above:
+
+$$
+\lambda = \mat{ {{lam|3}} }, \qquad
+\kappa = \frac{\lambda_{\max}}{\lambda_{\min}} = {{max(lam) / min(lam)|3}}
+$$
+
+::: {.callout-note collapse="true"}
+## Matrices that are not symmetric
+For a general matrix, the eigenvalues are replaced by the **singular values**: $\|Av\|$ for $\|v\| = 1$ is always between the smallest singular value $\sigma_{\min}$ and the largest $\sigma_{\max}$. The condition number is $\kappa = \sigma_{\max}/\sigma_{\min} = \|A\|\,\|A^{-1}\|$, and @eq-relative-bounds holds as it is. In R, `kappa(A, exact = TRUE)` computes it this way; for a symmetric positive definite matrix it is the same as $\lambda_{\max}/\lambda_{\min}$.
+:::
+:::::::
+
+## Error and residual during iterations {#sec-residual-iterations}
+
+Iterative methods stop when the residual is small enough, because the residual is all they can measure. Let us watch the error and its bounds while a method runs. We take a matrix with eigenvalues of our choice: from $1$ to $\kappa$, so that its condition number is $\kappa$. We make it from a diagonal matrix, turned by a random rotation $Q$ (an orthogonal matrix), so that it is not diagonal any more:
+
+::::::: {.live #iterations}
+```r
+kappa <- 50
+n <- 20
+set.seed(1)
+Q <- qr.Q(qr(matrix(rnorm(n * n), n)))   # a random rotation
+A <- Q %*% diag(seq(1, kappa, length.out = n)) %*% t(Q)
+b <- rnorm(n)
+x <- solve(A, b)        # the exact solution, only to measure the error
+lam <- eigen(A, symmetric = TRUE)$values
+```
+
+```{.r .hidden .helper}
+# The error of each iteration, between its two bounds
+draw.convergence <- function(err, lower, upper) {
+  i <- seq_along(err)
+  plot(NA, xlim = c(1, max(10, length(err))), ylim = c(1e-9, 2) * upper[1], log = "y",
+       xlab = "iteration", ylab = "error")
+  polygon(c(i, rev(i)), c(lower, rev(upper)), col = 2, border = NA)
+  lines(i, lower, col = 2)
+  lines(i, upper, col = 2)
+  lines(i, err, col = 1, lwd = 2)
+  legend("topright", c("error", "bounds from the residual"),
+         col = c(1, 2), lty = 1, lwd = c(2, 1), bty = "n")
+}
+```
+
+The method is the simplest one: a step along the residual, $\tilde x \leftarrow \tilde x + \alpha r$ (Jacobi's method with $P = \lambda_{\max} I$, or Richardson's iteration). It stops when the residual has fallen a million times. In every iteration we compute the residual, as the method does, but also the true error, which the method cannot know:
+
+::: {.live .plot #run-iterations run="visible"}
+```r
+xt <- rep(0, n)
+alpha <- 1 / max(lam)
+err <- lower <- upper <- numeric(0)
+for (i in 1:3000) {
+  r <- b - A %*% xt
+  nr <- sqrt(sum(r^2))
+  err[i] <- sqrt(sum((x - xt)^2))     # the true error
+  lower[i] <- nr / max(lam)           # and its bounds
+  upper[i] <- nr / min(lam)
+  if (nr < 1e-6 * sqrt(sum(b^2))) break
+  xt <- xt + alpha * r
+  refresh(draw.convergence(err, lower, upper))
+}
+draw.convergence(err, lower, upper)
+```
+
+$$
+i = {{i}}: \qquad
+\frac{\|r\|}{\lambda_{\max}} = {{lower[i]|3}}
+\;\le\; \|e\| = {{err[i]|3}} \;\le\;
+\frac{\|r\|}{\lambda_{\min}} = {{upper[i]|3}},
+\qquad \kappa = {{max(lam) / min(lam)|3}}
+$$
+:::
+
+::: {.live-slider input="kappa" min="2" max="200" step="2" color="pen1"}
+Condition number $\kappa$
+:::
+:::::::
+
+On a logarithmic axis, the band between the bounds has the same height everywhere: the upper bound is $\kappa$ times the lower one. The error is somewhere in the band; the residual alone cannot tell where.
+
+Look at where the error goes. In the first iterations it is in the middle of the band, but soon it sticks to the **upper** bound: the residual makes the error look $\kappa$ times smaller than it is. This is no accident. In every iteration the error is multiplied by $I - \alpha A$, so its component along the eigenvector $v_i$ is multiplied by $1 - \lambda_i/\lambda_{\max}$. Components with large $\lambda_i$ vanish quickly; the component along $v_{\min}$ shrinks only by $1 - 1/\kappa$ per iteration. What is left in the end is the error along $v_{\min}$, for which $\|r\| = \|Ae\| = \lambda_{\min}\|e\|$ exactly. The same component is why the method needs more iterations for larger $\kappa$: their number is proportional to $\kappa$ (here about $8\kappa$).
+
+Better methods (conjugate gradients, or a good preconditioner) need far fewer iterations, but the bounds are the same for any method, as they hold for any $\tilde x$. A method that stops at a relative residual of $10^{-6}$ only guarantees a relative error below $\kappa \cdot 10^{-6}$.
+
+## Large condition number: an almost-kernel {#sec-near-kernel}
+
+A matrix is **singular** if some nonzero vector $v$ is sent to zero, $Av = 0$; such vectors form the **kernel** of $A$. A singular matrix has $\lambda_{\min} = 0$, and $\kappa = \infty$. A large, but finite, condition number means that $A$ is *almost* singular: there is a vector that $A$ almost sends to zero, compared to how much it stretches other vectors. Indeed, $\|Av\|/\|v\|$ is between $\lambda_{\min}$ and $\lambda_{\max}$ for every $v$, and the two ends are reached by the eigenvectors $v_{\min}$ and $v_{\max}$:
+
+$$
+\kappa = \frac{\lambda_{\max}}{\lambda_{\min}} = \frac{\|Av_{\max}\|/\|v_{\max}\|}{\|Av_{\min}\|/\|v_{\min}\|} .
+$$
+
+Let us look at the same $2\times 2$ matrix as before. A circle of vectors $v$ (teal) is mapped by $A$ to an ellipse (red), with half-axes $\lambda_{\max}\|v\|$ and $\lambda_{\min}\|v\|$:
+
+:::::: {.live #kernel}
+```r
+a <- 0.9
+A <- matrix(c(1, a, a, 1), 2, 2)
+lam <- eigen(A)$values
+```
+
+::: {.live .plot #kernel-map drag="v1:v2" height="5"}
+```r
+v1 <- 0.2; v2 <- 0.9             # drag the vector v
+v <- c(v1, v2)
+Av <- A %*% v
+nv <- sqrt(sum(v^2))
+plot(NA, xlim = c(-2, 2), ylim = c(-2, 2), asp = 1, xlab = "", ylab = "")
+draw.ellipse(c(0, 0), nv * diag(2), col = 3)   # all vectors of length |v|
+draw.ellipse(c(0, 0), nv * A, col = 2)         # A times them
+draw.vector(v, col = 3)
+draw.vector(Av, col = 2)
+```
+
+$$
+\lambda_{\min} = {{min(lam)|3}} \;\le\;
+\frac{\|Av\|}{\|v\|} = {{sqrt(sum(Av^2)) / nv|3}}
+\;\le\; \lambda_{\max} = {{max(lam)|3}},
+\qquad \kappa = {{max(lam) / min(lam)|3}}
+$$
+:::
+
+::: {.live-slider input="a" min="0" max="0.98" step="0.02" color="pen1"}
+The off-diagonal entry $a$ of $A$
+:::
+::::::
+
+The eigenvectors of this matrix are $\frac{1}{\sqrt2}\mat{1 \\ 1}$ with $\lambda = 1 + a$, and $\frac{1}{\sqrt2}\mat{1 \\ -1}$ with $\lambda = 1 - a$. Turn $v$ to point along $\mat{1 & -1}^T$ and move $a$ towards 1: the red arrow almost disappears. For $a = 1$, $\mat{1 & -1}^T$ would be in the kernel of $A$; for $a$ close to 1, it is a **near-kernel vector**.
+
+This is what makes the residual blind. An error along a near-kernel vector gives a tiny residual, $\|r\| = \|Ae\| = \lambda_{\min}\|e\|$. In the first figure, this is the long axis of the ellipse: moving $\tilde x$ along the two almost parallel lines barely changes the residual. In the iterations, it is the error left at the end.
+
+Two remarks:
+
+- **"Almost zero" is relative.** Multiplying $A$ by 1000 does not change $\kappa$: $\lambda_{\min}$ grows as much as $\lambda_{\max}$. A small $\lambda_{\min}$ by itself means nothing; what matters is how small it is compared with $\lambda_{\max}$.
+- **Rounding errors.** Even an exact method computes in floating point, with relative errors of about $10^{-16}$ in $A$ and $b$. These are amplified up to $\kappa$ times in the solution: with $\kappa = 10^{10}$, expect only about 6 correct digits. A matrix with $\kappa \approx 10^{16}$ is singular as far as the computer can tell.
+
+## Where large condition numbers come from {#sec-fem-heat}
+
+Large condition numbers are not exotic: they come with every fine mesh and every material with very different properties. Let us see both in the simplest finite element model: heat conduction in a rod.
+
+A rod of length 1 has its ends kept at temperature $T = 0$. Its conductivity is $k(x)$: 1 everywhere, except in the middle third, where it is $10^p$. The temperature satisfies $-\left(k\,T'\right)' = q$, where $q$ is the heat produced in the rod. We split the rod into $n$ elements of length $h = 1/n$, with the temperatures at the nodes as unknowns. Exactly like a spring (see [Springs](../fem/springs.qmd)), every element adds a $2\times 2$ matrix to the stiffness matrix $K$:
+
+$$
+K_e = \frac{k_e}{h}\mat{1 & -1 \\ -1 & 1} .
+$$
+
+The nodes at the two ends have a fixed temperature, so their rows and columns are removed:
+
+:::::: {.live #heat}
+```r
+n <- 24      # number of elements
+p <- 0       # conductivity in the middle third: 10^p
+```
+
+```r
+heat.matrix <- function(n, p) {
+  X  <- seq(0, 1, length.out = n + 1)         # the nodes
+  h  <- 1 / n
+  xe <- (X[-1] + X[-(n + 1)]) / 2             # the middles of the elements
+  k  <- ifelse(abs(xe - 0.5) < 1/6, 10^p, 1)  # conductivity of each element
+  K  <- matrix(0, n + 1, n + 1)
+  for (e in 1:n) {
+    i <- c(e, e + 1)
+    K[i, i] <- K[i, i] + k[e] / h * matrix(c(1, -1, -1, 1), 2, 2)
+  }
+  free <- 2:n                                 # the ends have a fixed temperature
+  K[free, free]
+}
+K <- heat.matrix(n, p)
+```
+
+For each mesh and material, we compute the eigenvalues and eigenvectors of $K$. The eigenvectors are temperature profiles; the first plot shows the two at the ends of the spectrum, $v_{\max}$ and $v_{\min}$, with the middle third shaded:
+
+::: {.live .plot #heat-modes height="3.5"}
+```r
+ev <- eigen(K, symmetric = TRUE)
+lam <- ev$values
+v.max <- ev$vectors[, 1]
+v.min <- ev$vectors[, n - 1]
+X <- seq(0, 1, length.out = n + 1)
+plot(NA, xlim = c(0, 1), ylim = c(-1.5, 1), xlab = "x", ylab = "")
+rect(1/3, -1, 2/3, 1, col = 8, border = NA)
+lines(X, c(0, v.max / max(abs(v.max)), 0), col = 4, type = "o", pch = 16, cex = 0.5)
+lines(X, c(0, v.min / max(abs(v.min)), 0), col = 2, type = "o", pch = 16, cex = 0.5, lwd = 2)
+legend("bottom", c("v.min", "v.max"), col = c(2, 4), lty = 1, lwd = c(2, 1),
+       bty = "n", horiz = TRUE)
+```
+
+$$
+\lambda_{\min} = {{min(lam)|3}}, \qquad
+\lambda_{\max} = {{max(lam)|3}}, \qquad
+\kappa = {{max(lam) / min(lam)|3}}
+$$
+:::
+
+The second plot shows how the condition number grows when the mesh is refined, for this material (red) and for a uniform rod (dashed):
+
+::: {.live .plot #heat-kappa height="3.5"}
+```r
+cond <- function(K) {
+  lam <- eigen(K, symmetric = TRUE, only.values = TRUE)$values
+  max(lam) / min(lam)
+}
+ns <- c(3, 6, 12, 24, 48, 96)
+plot(ns, sapply(ns, function(m) cond(heat.matrix(m, p))), log = "xy",
+     type = "o", pch = 16, col = 2, ylim = c(1, 1e7),
+     xlab = "number of elements n", ylab = "condition number")
+lines(ns, sapply(ns, function(m) cond(heat.matrix(m, 0))), lty = 2)
+points(n, cond(K), cex = 2, col = 2)
+```
+:::
+
+::: {.live-slider input="n" min="3" max="96" step="3" color="pen2"}
+Number of elements $n$
+:::
+
+::: {.live-slider input="p" min="-3" max="3" step="0.25" color="pen1"}
+Conductivity of the middle third: $10^p$
+:::
+::::::
+
+**The mesh.** For a uniform rod ($p = 0$), $v_{\max}$ zigzags from node to node, and $v_{\min}$ is one smooth arch, $\sin(\pi x)$. The eigenvalues are known exactly, $\lambda_j = \frac{4}{h}\sin^2\frac{j\pi h}{2}$, so
+
+$$
+\lambda_{\max} \approx \frac{4}{h}, \qquad
+\lambda_{\min} \approx \pi^2 h, \qquad
+\kappa \approx \frac{4}{\pi^2 h^2} = \frac{4 n^2}{\pi^2} .
+$$
+
+The zigzag gets steeper with every refinement, the arch does not. Halving the elements makes $\kappa$ four times larger: the dashed line has slope 2 on the log–log plot. Relative to the zigzag, the smooth arch is a near-kernel vector, and the finer the mesh, the more so. For the simple iteration above, four times more iterations, each on twice as many unknowns. This is why fine meshes need better methods (conjugate gradients, multigrid) and good preconditioners.
+
+**The material.** Move $p$ away from 0, in either direction:
+
+- With a **good conductor** in the middle ($p > 0$), $\lambda_{\max}$ grows like $10^p$: the zigzag inside the conductor is very "stiff". $v_{\min}$ becomes flat in the middle: the whole conductor can take almost any temperature, held in place only by the poor conductors on both sides. It is almost a free body, and a constant temperature over it is almost in the kernel.
+- With a **poor conductor** in the middle ($p < 0$), $\lambda_{\min}$ falls like $10^p$: $v_{\min}$ is an arch confined to the poor conductor, where changing the temperature costs almost nothing.
+
+Either way, $\kappa$ grows with the contrast $10^{|p|}$, on top of the $n^2$ of the mesh. Real models have both: fine meshes, and materials whose properties differ by many orders of magnitude (steel and insulation, rock and sand). Their condition numbers easily reach $10^{10}$ or more.
+
+::: {.callout-tip}
+## Exercises
+1. In the first figure, with $a = 0.9$, find the approximations $\tilde x$ with $\|r\| = 0.1$ that are closest to and farthest from $x$. How far are they?
+2. Show that $\kappa(cA) = \kappa(A)$ for any number $c \neq 0$, and that $\kappa(A^{-1}) = \kappa(A)$.
+3. For the rod, keep the temperature fixed only at $x = 0$, and let the right end be insulated (remove only the first row and column of $K$). How does $v_{\min}$ look for $p = -2$? What is "almost free" now?
+4. Run the iteration of @sec-residual-iterations with $\alpha = 2/(\lambda_{\min} + \lambda_{\max})$. Is the error still at the upper bound at the end? Why?
+:::
+::::::::::

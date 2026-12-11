@@ -28,7 +28,9 @@ book:
   chapters:
     - index.qmd
     - math/index.qmd
-    - basics/index.qmd
+    - part: basics/index.qmd
+      chapters:
+        - basics/condition.qmd
     - fdm/index.qmd
     - part: fem/index.qmd
       chapters:
